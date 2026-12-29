@@ -233,10 +233,10 @@
     playerStatus: "Ready",
     statusTimer: 0,
     relays: [
-      { id: 0, label: "I", angle: -Math.PI / 2, period: 2.4, phase: 0.0, state: "waiting" },
-      { id: 1, label: "II", angle: 0, period: 3.1, phase: 0.9, state: "waiting" },
-      { id: 2, label: "III", angle: Math.PI / 2, period: 3.8, phase: 1.8, state: "waiting" },
-      { id: 3, label: "IV", angle: Math.PI, period: 4.5, phase: 2.7, state: "waiting" }
+      { id: 0, label: "I", lane: "A", angle: -Math.PI / 2, period: 2.4, phase: 0.0, state: "waiting" },
+      { id: 1, label: "II", lane: "B", angle: 0, period: 3.1, phase: 0.9, state: "waiting" },
+      { id: 2, label: "III", lane: "A", angle: Math.PI / 2, period: 3.8, phase: 1.8, state: "waiting" },
+      { id: 3, label: "IV", lane: "B", angle: Math.PI, period: 4.5, phase: 2.7, state: "waiting" }
     ],
     mirrors: [
       { id: 0, label: "M1", key: "1", anglePos: -Math.PI * 0.78, targetAngle: 0, currentAngle: 0, active: false },
@@ -852,9 +852,17 @@
       state.flashAlpha = 0.22;
       state.flashColor = "#f0c954";
       addParticles(rx, ry, "#f0c954", 26);
-      addFloatingText(`ON BEAT! RELAY ${relay.label} +300`, rx, ry - 24, "#1e4268");
-      setPlayerStatus(`Relay ${relay.label} On Beat!`, 1.3);
+      addFloatingText(`ON BEAT! RELAY ${relay.label} [LANE ${relay.lane}] +300`, rx, ry - 24, "#1e4268");
+      setPlayerStatus(`Lane ${relay.lane} Synced!`, 1.3);
       playSuccess(true, state.streak + 2);
+
+      // Dual-lane harmony bonus when both Lane A (Gold) and Lane B (Sapphire) have a synced relay
+      const laneASynced = state.relays.some((r) => r.lane === "A" && r.state === "synced");
+      const laneBSynced = state.relays.some((r) => r.lane === "B" && r.state === "synced");
+      if (laneASynced && laneBSynced && !state.relays.every((r) => r.state === "synced")) {
+        state.score += 150;
+        addFloatingText("DUAL-LANE HARMONY +150", cx, cy + radius * 0.34, "#1e4268");
+      }
 
       // Check if all 4 relays are synchronized
       if (state.relays.every((r) => r.state === "synced")) {
