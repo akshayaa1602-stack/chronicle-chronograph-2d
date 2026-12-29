@@ -20,8 +20,14 @@
   const hudFooter = document.getElementById("hud-footer");
   const hudFolio = document.getElementById("hud-folio");
   const hudScore = document.getElementById("hud-score");
-  const hudStreak = document.getElementById("hud-streak");
   const hudLives = document.getElementById("hud-lives");
+  const hudBeatDot = document.getElementById("hud-beat-dot");
+  const hudBeatVal = document.getElementById("hud-beat-val");
+  const hudSyncText = document.getElementById("hud-sync-text");
+  const hudSyncFill = document.getElementById("hud-sync-fill");
+  const hudInkFill = document.getElementById("hud-ink-fill");
+  const hudTimer = document.getElementById("hud-timer");
+  const hudStatus = document.getElementById("hud-status");
   const hudPos = document.getElementById("hud-pos");
   const aetherFill = document.getElementById("aether-fill");
   const soundToggle = document.getElementById("sound-toggle");
@@ -211,6 +217,9 @@
     shakeTime: 0,
     shakeMag: 0,
     idleTime: 0,
+    elapsedTime: 0,
+    playerStatus: "Ready",
+    statusTimer: 0,
     particles: [],
     floatingTexts: [],
     inscribedMarks: [],
@@ -294,15 +303,36 @@
     });
   }
 
+  function formatTime(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+  }
+
+  function setPlayerStatus(text, duration = 1.2) {
+    state.playerStatus = text;
+    state.statusTimer = duration;
+    if (hudStatus) hudStatus.textContent = text;
+  }
+
   function updateHUD() {
     hudFolio.textContent = getFolioLabel(state.folio);
     hudScore.textContent = state.score.toLocaleString();
-    hudStreak.textContent = `×${Math.max(1, 1 + Math.floor(state.streak / 3))}`;
     let sealsText = "";
     for (let i = 0; i < state.maxLives; i++) {
       sealsText += i < state.lives ? "✦ " : "✧ ";
     }
     hudLives.textContent = sealsText.trim();
+    if (hudSyncText) hudSyncText.textContent = `${state.sealsInFolio}/${state.sealsPerFolio}`;
+    if (hudSyncFill) hudSyncFill.style.width = `${Math.round((state.sealsInFolio / state.sealsPerFolio) * 100)}%`;
+    if (hudInkFill) hudInkFill.style.width = `${Math.round((state.lives / state.maxLives) * 100)}%`;
+    if (hudTimer) hudTimer.textContent = formatTime(state.elapsedTime);
+    if (hudBeatVal) {
+      const bpm = Math.round(72 + (state.baseSpeed / 3.6) * 60);
+      hudBeatVal.textContent = `${bpm} BPM`;
+    }
+    if (hudStatus) hudStatus.textContent = state.playerStatus;
     aetherFill.style.width = `${Math.round(state.aether * 100)}%`;
   }
 
@@ -324,6 +354,8 @@
     state.inscribedMarks = [];
     state.flashAlpha = 0;
     state.shakeTime = 0;
+    state.elapsedTime = 0;
+    setPlayerStatus("Inscribing", 0);
 
     // Place the Chronicler at the southern edge of the dial
     state.player.x = cx;
@@ -401,6 +433,7 @@
       }
 
       addParticles(tx, ty, perfect ? "#f0c954" : "#c5942d", perfect ? 26 : 16);
+      setPlayerStatus(perfect ? "Gilded Hit!" : "Relay Synced", 1.1);
       state.flashAlpha = perfect ? 0.28 : 0.14;
       state.flashColor = perfect ? "#f0c954" : "#ffffff";
       playSuccess(perfect, state.streak);
@@ -431,6 +464,7 @@
         14
       );
       addFloatingText("SEAL CRACKED", cx, cy - radius * 0.18, "#8a231c");
+      setPlayerStatus("Seal Cracked", 1.4);
       playMiss();
 
       if (state.lives <= 0) {
@@ -1128,12 +1162,26 @@
 
     // Update
     if (state.mode === "playing") {
+      state.elapsedTime += dt;
+      if (hudTimer) hudTimer.textContent = formatTime(state.elapsedTime);
+
       let speedFactor = 1;
       if (state.slowing && state.aether > 0.02) {
         speedFactor = 0.44;
         state.aether = Math.max(0, state.aether - dt * 0.55);
+        if (state.statusTimer <= 0 && hudStatus) hudStatus.textContent = "Slowing Time";
       } else {
         state.aether = Math.min(1, state.aether + dt * 0.09);
+        if (state.statusTimer > 0) {
+          state.statusTimer -= dt;
+        } else if (hudStatus) {
+          hudStatus.textContent = state.player.moving ? "Moving" : "Inscribing";
+        }
+      }
+
+      if (hudBeatDot) {
+        const beatPhase = (state.idleTime * 1.4) % 1;
+        hudBeatDot.classList.toggle("pulse", beatPhase < 0.22);
       }
 
       state.angle = normalizeAngle(state.angle + state.dir * state.baseSpeed * speedFactor * dt);

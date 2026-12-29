@@ -16,23 +16,43 @@
     <div class="corner-flourish bottom-left" aria-hidden="true"></div>
     <div class="corner-flourish bottom-right" aria-hidden="true"></div>
 
-    <!-- Top minimal manuscript HUD (visible during gameplay) -->
+    <!-- Top manuscript HUD (visible during gameplay) -->
     <header id="hud" class="hidden" aria-live="polite">
       <div class="hud-banner">
-        <span class="hud-label">FOLIO</span>
+        <span class="hud-label">LEVEL</span>
         <span id="hud-folio" class="hud-value">I</span>
+      </div>
+      <div class="hud-banner">
+        <span class="hud-label">MASTER BEAT</span>
+        <div class="hud-beat-row">
+          <span id="hud-beat-dot" class="beat-dot"></span>
+          <span id="hud-beat-val" class="hud-value hud-sm">84 BPM</span>
+        </div>
+      </div>
+      <div class="hud-banner hud-wide">
+        <span class="hud-label">RELAY SYNC (<span id="hud-sync-text">0/6</span>)</span>
+        <div class="hud-mini-track">
+          <div id="hud-sync-fill" class="hud-mini-fill fill-gold"></div>
+        </div>
+      </div>
+      <div class="hud-banner hud-wide">
+        <span class="hud-label">INK STABILITY</span>
+        <div class="hud-mini-track">
+          <div id="hud-ink-fill" class="hud-mini-fill fill-crimson"></div>
+        </div>
+        <span id="hud-lives" class="hud-seals">✦ ✦ ✦</span>
+      </div>
+      <div class="hud-banner">
+        <span class="hud-label">TIMER</span>
+        <span id="hud-timer" class="hud-value hud-sm">00:00</span>
       </div>
       <div class="hud-banner hud-center">
         <span class="hud-label">CHRONICLE</span>
         <span id="hud-score" class="hud-value">0</span>
       </div>
       <div class="hud-banner">
-        <span class="hud-label">STREAK</span>
-        <span id="hud-streak" class="hud-value">×1</span>
-      </div>
-      <div class="hud-banner">
-        <span class="hud-label">SEALS</span>
-        <span id="hud-lives" class="hud-value">✦ ✦ ✦</span>
+        <span class="hud-label">STATUS</span>
+        <span id="hud-status" class="hud-value hud-status-text">Ready</span>
       </div>
     </header>
 
