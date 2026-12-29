@@ -37,7 +37,12 @@
   const titleOverlay = document.getElementById("title-overlay");
   const instructionsOverlay = document.getElementById("instructions-overlay");
   const levelOverlay = document.getElementById("level-overlay");
+  const victoryOverlay = document.getElementById("victory-overlay");
   const gameoverOverlay = document.getElementById("gameover-overlay");
+  const victoryScore = document.getElementById("victory-score");
+  const victoryBest = document.getElementById("victory-best");
+  const nextFolioBtn = document.getElementById("next-folio-btn");
+  const victoryRetryBtn = document.getElementById("victory-retry-btn");
   const titleBest = document.getElementById("title-best");
   const selectedFolioLabel = document.getElementById("selected-folio-label");
   const finalScore = document.getElementById("final-score");
@@ -410,10 +415,29 @@
     titleOverlay.classList.add("hidden");
     instructionsOverlay.classList.add("hidden");
     levelOverlay.classList.add("hidden");
+    victoryOverlay.classList.add("hidden");
     gameoverOverlay.classList.add("hidden");
     hud.classList.remove("hidden");
     hudFooter.classList.remove("hidden");
     playChime(523.25, 0.35, "triangle", 0.14);
+  }
+
+  function showVictory() {
+    state.mode = "victory";
+    state.slowing = false;
+    if (state.score > bestScore) {
+      bestScore = state.score;
+      localStorage.setItem("g0655_best_score", String(bestScore));
+    }
+    victoryScore.textContent = state.score.toLocaleString();
+    victoryBest.textContent = bestScore.toLocaleString();
+    titleBest.textContent = bestScore.toLocaleString();
+    hud.classList.add("hidden");
+    hudFooter.classList.add("hidden");
+    if (tutorialBanner) tutorialBanner.classList.add("hidden");
+    victoryOverlay.classList.remove("hidden");
+    playChime(659.25, 0.55, "sine", 0.16);
+    playChime(783.99, 0.65, "triangle", 0.12);
   }
 
   function endGame() {
@@ -576,6 +600,13 @@
   // Input listeners
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
+  if (victoryRetryBtn) victoryRetryBtn.addEventListener("click", startGame);
+  if (nextFolioBtn) {
+    nextFolioBtn.addEventListener("click", () => {
+      selectedFolio = Math.min(4, state.folio + 1);
+      startGame();
+    });
+  }
 
   if (splitToggle) {
     splitToggle.addEventListener("click", (e) => {
@@ -819,6 +850,11 @@
       // Check if all 4 relays are synchronized
       if (state.relays.every((r) => r.state === "synced")) {
         state.score += 500;
+        if (state.folio === 1) {
+          updateHUD();
+          showVictory();
+          return;
+        }
         state.folio += 1;
         state.baseSpeed = Math.min(3.6, state.baseSpeed + 0.2);
         addFloatingText("ALL RELAYS IN HARMONY +500", cx, cy - radius * 0.36, "#805c14");

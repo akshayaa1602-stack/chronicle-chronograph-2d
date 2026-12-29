@@ -150,6 +150,34 @@
       </div>
     </section>
 
+    <!-- Victory Overlay (shown on Level / Folio I completion) -->
+    <section id="victory-overlay" class="overlay hidden">
+      <div class="title-card">
+        <div class="illuminated-badge">VICTORIA</div>
+        <h2 class="game-title gameover-title">Folio I Complete</h2>
+        <p class="subtitle">All four relays beat in golden harmony.</p>
+        <div class="divider-ornament"><span>✦</span></div>
+        <div class="summary-grid">
+          <div class="summary-item">
+            <span class="hud-label">CHRONICLE</span>
+            <span id="victory-score" class="hud-value">0</span>
+          </div>
+          <div class="summary-item">
+            <span class="hud-label">RELAYS</span>
+            <span class="hud-value">4 / 4</span>
+          </div>
+          <div class="summary-item">
+            <span class="hud-label">BEST</span>
+            <span id="victory-best" class="hud-value">0</span>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="next-folio-btn" class="wax-btn" type="button">Next Folio</button>
+          <button id="victory-retry-btn" class="parchment-btn" type="button">Retry Level</button>
+        </div>
+      </div>
+    </section>
+
     <!-- Game Over Overlay -->
     <section id="gameover-overlay" class="overlay hidden">
       <div class="title-card">
