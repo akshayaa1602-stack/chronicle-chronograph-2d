@@ -22,6 +22,7 @@
   const hudScore = document.getElementById("hud-score");
   const hudStreak = document.getElementById("hud-streak");
   const hudLives = document.getElementById("hud-lives");
+  const hudPos = document.getElementById("hud-pos");
   const aetherFill = document.getElementById("aether-fill");
   const soundToggle = document.getElementById("sound-toggle");
 
@@ -212,7 +213,23 @@
     idleTime: 0,
     particles: [],
     floatingTexts: [],
-    inscribedMarks: []
+    inscribedMarks: [],
+    keys: {},
+    mouse: { x: 0, y: 0, hoverClock: false },
+    player: {
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      speed: 220,
+      radius: 14,
+      facing: 0,
+      walkPhase: 0,
+      moving: false,
+      targetX: null,
+      targetY: null,
+      stepTimer: 0
+    }
   };
 
   function getFolioLabel(num) {
@@ -307,6 +324,16 @@
     state.inscribedMarks = [];
     state.flashAlpha = 0;
     state.shakeTime = 0;
+
+    // Place the Chronicler at the southern edge of the dial
+    state.player.x = cx;
+    state.player.y = cy + radius * 1.16;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.facing = -Math.PI / 2;
+    state.player.targetX = null;
+    state.player.targetY = null;
+    state.player.moving = false;
 
     spawnTarget(state.angle);
     updateHUD();
@@ -464,12 +491,42 @@
     soundToggle.classList.toggle("muted", !soundEnabled);
   });
 
+  canvas.addEventListener("pointermove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    state.mouse.x = e.clientX - rect.left;
+    state.mouse.y = e.clientY - rect.top;
+    const dist = Math.hypot(state.mouse.x - cx, state.mouse.y - cy);
+    state.mouse.hoverClock = dist <= radius * 1.05;
+  });
+
   canvas.addEventListener("pointerdown", (e) => {
-    if (e.button === 2) return;
-    attemptStrike();
+    if (e.button === 2 || state.mode !== "playing") return;
+    ensureAudio();
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const dist = Math.hypot(mx - cx, my - cy);
+
+    if (dist <= radius * 1.06) {
+      // Clicking the clock mechanism activates/strikes the seal
+      attemptStrike();
+    } else {
+      // Clicking elsewhere moves the Chronicler toward that point
+      const pad = 42;
+      state.player.targetX = Math.max(pad, Math.min(width - pad, mx));
+      state.player.targetY = Math.max(pad + 36, Math.min(height - pad - 36, my));
+      addParticles(state.player.targetX, state.player.targetY, "#c5942d", 6);
+    }
   });
 
   window.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(k)) {
+      if (state.mode === "playing") e.preventDefault();
+      state.keys[k] = true;
+      state.player.targetX = null;
+      state.player.targetY = null;
+    }
     if (e.code === "Space" || e.code === "Enter") {
       if (state.mode === "playing") {
         e.preventDefault();
@@ -493,6 +550,8 @@
   });
 
   window.addEventListener("keyup", (e) => {
+    const k = e.key.toLowerCase();
+    state.keys[k] = false;
     if (e.key === "Shift") {
       state.slowing = false;
     }
@@ -784,6 +843,141 @@
     ctx.restore();
   }
 
+  function drawPlayer() {
+    if (state.mode !== "playing") return;
+    const p = state.player;
+    const bob = p.moving ? Math.sin(p.walkPhase * 12) * 3 : Math.sin(state.idleTime * 2.6) * 1.2;
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+
+    // Subtle target ring if mouse-moving
+    if (p.targetX !== null && p.targetY !== null) {
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.beginPath();
+      ctx.arc(p.targetX, p.targetY, 7 + Math.sin(state.idleTime * 8) * 2, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(197, 148, 45, 0.7)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Ground shadow
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 11, 5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(43, 29, 14, 0.28)";
+    ctx.fill();
+
+    // Flowing medieval cloak
+    ctx.translate(0, bob);
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.quadraticCurveTo(13, 0, 11, 12);
+    ctx.quadraticCurveTo(0, 15, -11, 12);
+    ctx.quadraticCurveTo(-13, 0, 0, -14);
+    ctx.closePath();
+    ctx.fillStyle = "#1e4268";
+    ctx.fill();
+    ctx.strokeStyle = "#f0c954";
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Hood / head
+    ctx.beginPath();
+    ctx.arc(0, -11, 7.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#8a231c";
+    ctx.fill();
+    ctx.strokeStyle = "#f0c954";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Golden lantern held toward facing direction
+    const lx = Math.cos(p.facing) * 14;
+    const ly = Math.sin(p.facing) * 10;
+    const lanternGlow = ctx.createRadialGradient(lx, ly, 1, lx, ly, 18);
+    lanternGlow.addColorStop(0, "rgba(240, 201, 84, 0.75)");
+    lanternGlow.addColorStop(1, "rgba(240, 201, 84, 0)");
+    ctx.fillStyle = lanternGlow;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 18, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(lx, ly, 3.6, 0, Math.PI * 2);
+    ctx.fillStyle = "#fff3b8";
+    ctx.fill();
+    ctx.strokeStyle = "#2b1d0e";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function updatePlayer(dt) {
+    const p = state.player;
+    let dx = 0;
+    let dy = 0;
+
+    if (state.keys.arrowleft || state.keys.a) dx -= 1;
+    if (state.keys.arrowright || state.keys.d) dx += 1;
+    if (state.keys.arrowup || state.keys.w) dy -= 1;
+    if (state.keys.arrowdown || state.keys.s) dy += 1;
+
+    if (dx !== 0 || dy !== 0) {
+      const len = Math.hypot(dx, dy);
+      p.vx = (dx / len) * p.speed;
+      p.vy = (dy / len) * p.speed;
+      p.facing = Math.atan2(dy, dx);
+      p.moving = true;
+    } else if (p.targetX !== null && p.targetY !== null) {
+      const tx = p.targetX - p.x;
+      const ty = p.targetY - p.y;
+      const dist = Math.hypot(tx, ty);
+      if (dist > 6) {
+        p.vx = (tx / dist) * p.speed;
+        p.vy = (ty / dist) * p.speed;
+        p.facing = Math.atan2(ty, tx);
+        p.moving = true;
+      } else {
+        p.x = p.targetX;
+        p.y = p.targetY;
+        p.targetX = null;
+        p.targetY = null;
+        p.vx = 0;
+        p.vy = 0;
+        p.moving = false;
+      }
+    } else {
+      p.vx = 0;
+      p.vy = 0;
+      p.moving = false;
+    }
+
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    // Keep player inside single-screen golden border
+    const padX = 42;
+    const padTop = 86;
+    const padBottom = 78;
+    p.x = Math.max(padX, Math.min(width - padX, p.x));
+    p.y = Math.max(padTop, Math.min(height - padBottom, p.y));
+
+    if (p.moving) {
+      p.walkPhase += dt;
+      p.stepTimer -= dt;
+      if (p.stepTimer <= 0) {
+        p.stepTimer = 0.16;
+        addParticles(p.x, p.y + 10, "rgba(197, 148, 45, 0.7)", 1);
+      }
+    }
+
+    if (hudPos) {
+      hudPos.textContent = `${Math.round(p.x)}, ${Math.round(p.y)}`;
+    }
+  }
+
   function drawParticles() {
     for (const p of state.particles) {
       ctx.save();
@@ -837,6 +1031,7 @@
       }
 
       aetherFill.style.width = `${Math.round(state.aether * 100)}%`;
+      updatePlayer(dt);
     } else {
       // Gentle ambient sweep on title / gameover
       state.angle = normalizeAngle(state.angle + dt * 0.35);
@@ -880,6 +1075,16 @@
     drawInscribedMarks();
     drawTargetSeal();
     drawClockHand();
+    if (state.mode === "playing" && state.mouse.hoverClock) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius * 1.06, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(240, 201, 84, 0.6)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+    drawPlayer();
     drawParticles();
     drawFloatingTexts();
 
