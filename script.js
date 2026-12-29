@@ -224,6 +224,12 @@
     elapsedTime: 0,
     playerStatus: "Ready",
     statusTimer: 0,
+    relays: [
+      { id: 0, label: "I", angle: -Math.PI / 2, period: 2.4, phase: 0.0, state: "waiting" },
+      { id: 1, label: "II", angle: 0, period: 3.1, phase: 0.9, state: "waiting" },
+      { id: 2, label: "III", angle: Math.PI / 2, period: 3.8, phase: 1.8, state: "waiting" },
+      { id: 3, label: "IV", angle: Math.PI, period: 4.5, phase: 2.7, state: "waiting" }
+    ],
     particles: [],
     floatingTexts: [],
     inscribedMarks: [],
@@ -360,6 +366,7 @@
     state.shakeTime = 0;
     state.elapsedTime = 0;
     state.splitActive = false;
+    state.relays.forEach((r) => { r.state = "waiting"; });
     state.splitAngle = normalizeAngle(state.angle + Math.PI);
     state.splitTargetAngle = normalizeAngle(state.targetAngle + Math.PI);
     if (splitToggle) {
@@ -591,11 +598,26 @@
       // Clicking the clock mechanism activates/strikes the seal
       attemptStrike();
     } else {
-      // Clicking elsewhere moves the Chronicler toward that point
-      const pad = 42;
-      state.player.targetX = Math.max(pad, Math.min(width - pad, mx));
-      state.player.targetY = Math.max(pad + 36, Math.min(height - pad - 36, my));
-      addParticles(state.player.targetX, state.player.targetY, "#c5942d", 6);
+      // Check if clicking a cardinal relay station
+      const rDist = radius * 1.12;
+      let hitRelay = null;
+      for (const r of state.relays) {
+        const rx = cx + Math.cos(r.angle) * rDist;
+        const ry = cy + Math.sin(r.angle) * rDist;
+        if (Math.hypot(mx - rx, my - ry) <= 28) {
+          hitRelay = r;
+          break;
+        }
+      }
+      if (hitRelay) {
+        trySyncRelay(hitRelay);
+      } else {
+        // Clicking elsewhere moves the Chronicler toward that point
+        const pad = 42;
+        state.player.targetX = Math.max(pad, Math.min(width - pad, mx));
+        state.player.targetY = Math.max(pad + 36, Math.min(height - pad - 36, my));
+        addParticles(state.player.targetX, state.player.targetY, "#c5942d", 6);
+      }
     }
   });
 
@@ -701,16 +723,53 @@
     drawGear(cx - radius * 1.08, cy + radius * 0.72, radius * 0.38, 12, -t * 0.28, brassFill, brassEdge);
   }
 
-  // Multiple Relay Stations positioned around the outer bezel
-  function drawRelayStations() {
-    const stations = [
-      { angle: -Math.PI / 2, label: "N" },
-      { angle: 0, label: "E" },
-      { angle: Math.PI / 2, label: "S" },
-      { angle: Math.PI, label: "W" }
-    ];
+  function trySyncRelay(relay) {
     const rDist = radius * 1.12;
-    const activeIdx = Math.floor(((state.idleTime * 1.4) % 4));
+    const rx = cx + Math.cos(relay.angle) * rDist;
+    const ry = cy + Math.sin(relay.angle) * rDist;
+
+    if (relay.state === "active") {
+      relay.state = "synced";
+      state.score += 200;
+      addParticles(rx, ry, "#4c86b8", 22);
+      addFloatingText(`RELAY ${relay.label} SYNCED +200`, rx, ry - 22, "#1e4268");
+      setPlayerStatus(`Relay ${relay.label} Synced`, 1.2);
+      playSuccess(true, state.streak + 2);
+
+      // Check if all 4 relays are synchronized
+      if (state.relays.every((r) => r.state === "synced")) {
+        state.score += 500;
+        state.folio += 1;
+        state.baseSpeed = Math.min(3.6, state.baseSpeed + 0.2);
+        addFloatingText("ALL RELAYS IN HARMONY +500", cx, cy - radius * 0.36, "#805c14");
+        playChime(659.25, 0.55, "sine", 0.16);
+        setTimeout(() => {
+          if (state.mode === "playing") {
+            state.relays.forEach((r) => { r.state = "waiting"; });
+          }
+        }, 900);
+      }
+      updateHUD();
+    } else if (relay.state === "waiting") {
+      addFloatingText("NOT ACTIVE", rx, ry - 20, "#8a231c");
+      playTick();
+    }
+  }
+
+  function updateRelays() {
+    if (state.mode !== "playing") return;
+    for (const r of state.relays) {
+      if (r.state === "synced") continue;
+      const cycle = ((state.elapsedTime + r.phase) % r.period) / r.period;
+      // Active window occupies the final 35% of each relay's staggered cycle
+      r.state = cycle >= 0.65 ? "active" : "waiting";
+      r.progress = cycle;
+    }
+  }
+
+  // Multiple Staggered Relay Stations positioned around the outer bezel
+  function drawRelayStations() {
+    const rDist = radius * 1.12;
 
     ctx.save();
     ctx.translate(cx, cy);
@@ -724,50 +783,76 @@
     ctx.stroke();
     ctx.setLineDash([]);
 
-    stations.forEach((st, i) => {
-      const sx = Math.cos(st.angle) * rDist;
-      const sy = Math.sin(st.angle) * rDist;
-      const playerNear = state.mode === "playing" &&
-        Math.hypot(state.player.x - (cx + sx), state.player.y - (cy + sy)) < 58;
-      const isBeatActive = i === activeIdx;
-      const lit = playerNear || isBeatActive;
+    state.relays.forEach((r) => {
+      const sx = Math.cos(r.angle) * rDist;
+      const sy = Math.sin(r.angle) * rDist;
+      const isSynced = r.state === "synced";
+      const isActive = r.state === "active";
 
       // Conduit spoke to the main bezel
       ctx.beginPath();
-      ctx.moveTo(Math.cos(st.angle) * (radius * 1.03), Math.sin(st.angle) * (radius * 1.03));
+      ctx.moveTo(Math.cos(r.angle) * (radius * 1.03), Math.sin(r.angle) * (radius * 1.03));
       ctx.lineTo(sx, sy);
-      ctx.strokeStyle = lit ? "rgba(240, 201, 84, 0.85)" : "rgba(128, 92, 20, 0.45)";
-      ctx.lineWidth = lit ? 3 : 2;
+      ctx.strokeStyle = isSynced
+        ? "rgba(76, 134, 184, 0.9)"
+        : (isActive ? "rgba(240, 201, 84, 0.95)" : "rgba(128, 92, 20, 0.4)");
+      ctx.lineWidth = (isSynced || isActive) ? 3 : 2;
       ctx.stroke();
 
-      // Relay outer glow when lit
-      if (lit) {
-        const glow = ctx.createRadialGradient(sx, sy, 2, sx, sy, 24);
-        glow.addColorStop(0, playerNear ? "rgba(106, 165, 219, 0.7)" : "rgba(240, 201, 84, 0.55)");
+      // Relay outer glow when active or synced
+      if (isActive || isSynced) {
+        const glow = ctx.createRadialGradient(sx, sy, 2, sx, sy, 28);
+        glow.addColorStop(0, isSynced ? "rgba(76, 134, 184, 0.65)" : "rgba(240, 201, 84, 0.72)");
         glow.addColorStop(1, "rgba(240, 201, 84, 0)");
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(sx, sy, 24, 0, Math.PI * 2);
+        ctx.arc(sx, sy, 28, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      // Staggered activation progress arc around the housing
+      if (!isSynced && typeof r.progress === "number") {
+        ctx.beginPath();
+        ctx.arc(sx, sy, 16, -Math.PI / 2, -Math.PI / 2 + r.progress * Math.PI * 2);
+        ctx.strokeStyle = isActive ? "#f0c954" : "rgba(138, 35, 28, 0.55)";
+        ctx.lineWidth = 3;
+        ctx.stroke();
       }
 
       // Relay brass housing
       ctx.beginPath();
-      ctx.arc(sx, sy, 11, 0, Math.PI * 2);
-      ctx.fillStyle = "#e6cfa0";
+      ctx.arc(sx, sy, 12.5, 0, Math.PI * 2);
+      ctx.fillStyle = isSynced ? "#d8ecff" : (isActive ? "#fff3c2" : "#e6cfa0");
       ctx.fill();
-      ctx.strokeStyle = "#805c14";
+      ctx.strokeStyle = isSynced ? "#1e4268" : (isActive ? "#c5942d" : "#805c14");
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Relay jewel core
-      ctx.beginPath();
-      ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
-      ctx.fillStyle = playerNear ? "#4c86b8" : (isBeatActive ? "#f0c954" : "#8a231c");
-      ctx.fill();
-      ctx.strokeStyle = "#2b1d0e";
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      // Relay jewel core / checkmark
+      if (isSynced) {
+        ctx.fillStyle = "#1e4268";
+        ctx.font = 'bold 12px Georgia, serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("✓", sx, sy + 0.5);
+      } else {
+        ctx.beginPath();
+        ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = isActive ? "#f0c954" : "#8a231c";
+        ctx.fill();
+        ctx.strokeStyle = "#2b1d0e";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      // Status caption directly beside each relay
+      ctx.fillStyle = isSynced ? "#1e4268" : (isActive ? "#805c14" : "#5e3b10");
+      ctx.font = 'bold 10px "Palatino Linotype", Georgia, serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const labelY = sy + (r.angle === -Math.PI / 2 ? -24 : 24);
+      const statusText = isSynced ? `${r.label}: SYNCED` : (isActive ? `${r.label}: SYNC!` : `${r.label}: WAIT`);
+      ctx.fillText(statusText, sx, labelY);
     });
 
     ctx.restore();
@@ -1314,6 +1399,7 @@
       }
 
       aetherFill.style.width = `${Math.round(state.aether * 100)}%`;
+      updateRelays();
       updatePlayer(dt);
     } else {
       // Gentle ambient sweep on title / gameover
