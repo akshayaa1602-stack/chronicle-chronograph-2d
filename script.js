@@ -30,6 +30,8 @@
   const hudStatus = document.getElementById("hud-status");
   const hudPos = document.getElementById("hud-pos");
   const tutorialBanner = document.getElementById("tutorial-banner");
+  const touchControls = document.getElementById("touch-controls");
+  const touchStrikeBtn = document.getElementById("touch-strike-btn");
   const aetherFill = document.getElementById("aether-fill");
   const splitToggle = document.getElementById("split-toggle");
   const soundToggle = document.getElementById("sound-toggle");
@@ -202,7 +204,39 @@
   }
 
   window.addEventListener("resize", resize);
+  window.addEventListener("orientationchange", () => setTimeout(resize, 120));
   resize();
+
+  const isTouchDevice = () =>
+    "ontouchstart" in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 768;
+
+  function updateTouchControls() {
+    if (!touchControls) return;
+    touchControls.classList.toggle("hidden", !(state.mode === "playing" && isTouchDevice()));
+  }
+
+  document.querySelectorAll(".pad-btn").forEach((btn) => {
+    const dirKey = btn.dataset.dir;
+    btn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      state.keys[dirKey] = true;
+      state.player.targetX = null;
+      state.player.targetY = null;
+    });
+    const release = () => { state.keys[dirKey] = false; };
+    btn.addEventListener("pointerup", release);
+    btn.addEventListener("pointerleave", release);
+    btn.addEventListener("pointercancel", release);
+  });
+
+  if (touchStrikeBtn) {
+    touchStrikeBtn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      attemptStrike();
+    });
+  }
 
   // Game State
   let bestScore = Number(localStorage.getItem("g0655_best_score") || 0);
@@ -434,6 +468,7 @@
     gameoverOverlay.classList.add("hidden");
     hud.classList.remove("hidden");
     hudFooter.classList.remove("hidden");
+    updateTouchControls();
     playChime(523.25, 0.35, "triangle", 0.14);
   }
 
@@ -637,6 +672,7 @@
     hud.classList.add("hidden");
     hudFooter.classList.add("hidden");
     if (tutorialBanner) tutorialBanner.classList.add("hidden");
+    updateTouchControls();
     titleOverlay.classList.remove("hidden");
   }
 

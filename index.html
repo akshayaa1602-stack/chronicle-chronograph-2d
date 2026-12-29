@@ -59,6 +59,17 @@
     <!-- Tutorial hint banner (shown during Level 1 / Folio I) -->
     <div id="tutorial-banner" class="hidden" aria-live="polite"></div>
 
+    <!-- Mobile Touch Controls (shown on touch / narrow screens) -->
+    <div id="touch-controls" class="hidden" aria-label="Touch Controls">
+      <div class="dpad">
+        <button class="pad-btn pad-up" data-dir="arrowup" type="button" aria-label="Move Up">▲</button>
+        <button class="pad-btn pad-left" data-dir="arrowleft" type="button" aria-label="Move Left">◀</button>
+        <button class="pad-btn pad-right" data-dir="arrowright" type="button" aria-label="Move Right">▶</button>
+        <button class="pad-btn pad-down" data-dir="arrowdown" type="button" aria-label="Move Down">▼</button>
+      </div>
+      <button id="touch-strike-btn" class="wax-btn touch-action-btn" type="button">Strike</button>
+    </div>
+
     <!-- Bottom controls hint / Hourglass trigger -->
     <footer id="hud-footer" class="hidden">
       <div class="aether-bar-wrap" title="Hold SHIFT or click to slow the hand">
