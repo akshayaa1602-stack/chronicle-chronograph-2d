@@ -253,6 +253,26 @@ body {
   letter-spacing: 2px;
 }
 
+#tutorial-banner {
+  position: absolute;
+  bottom: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  background: linear-gradient(180deg, rgba(255, 248, 228, 0.95), rgba(235, 212, 162, 0.95));
+  border: 2px solid var(--gold-mid);
+  box-shadow: 0 4px 14px rgba(43, 29, 14, 0.28);
+  padding: 7px 18px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: bold;
+  color: var(--ink-brown);
+  letter-spacing: 0.03em;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
 #hud-footer {
   position: absolute;
   bottom: 26px;
@@ -651,7 +671,27 @@ body {
   .hud-value {
     font-size: 16px;
   }
-  #hud-footer {
+  #tutorial-banner {
+  position: absolute;
+  bottom: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  background: linear-gradient(180deg, rgba(255, 248, 228, 0.95), rgba(235, 212, 162, 0.95));
+  border: 2px solid var(--gold-mid);
+  box-shadow: 0 4px 14px rgba(43, 29, 14, 0.28);
+  padding: 7px 18px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: bold;
+  color: var(--ink-brown);
+  letter-spacing: 0.03em;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+#hud-footer {
     left: 22px;
     right: 22px;
     bottom: 22px;

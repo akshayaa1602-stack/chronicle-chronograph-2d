@@ -29,6 +29,7 @@
   const hudTimer = document.getElementById("hud-timer");
   const hudStatus = document.getElementById("hud-status");
   const hudPos = document.getElementById("hud-pos");
+  const tutorialBanner = document.getElementById("tutorial-banner");
   const aetherFill = document.getElementById("aether-fill");
   const splitToggle = document.getElementById("split-toggle");
   const soundToggle = document.getElementById("sound-toggle");
@@ -223,6 +224,7 @@
     idleTime: 0,
     elapsedTime: 0,
     inkStability: 100, // 0..100 fading marginalia ink meter
+    tutorialStep: 0, // 0=move, 1=split, 2=switch, 3=relay, 4=done
     playerStatus: "Ready",
     statusTimer: 0,
     relays: [
@@ -282,8 +284,10 @@
     const offset = minOffset + Math.random() * (maxOffset - minOffset);
     state.targetAngle = normalizeAngle(avoidAngle + state.dir * offset);
 
-    // Narrow tolerance slightly as Folio increases
-    state.targetArc = Math.max(0.16, 0.34 - (state.folio - 1) * 0.02);
+    // Narrow tolerance slightly as Folio increases (extra wide on Folio I tutorial)
+    state.targetArc = state.folio === 1
+      ? 0.42
+      : Math.max(0.16, 0.34 - (state.folio - 1) * 0.02);
 
     const roll = Math.random();
     if (state.folio >= 2 && roll < 0.28) {
@@ -366,9 +370,13 @@
     state.streak = 0;
     state.angle = -Math.PI / 2;
     state.dir = 1;
-    state.baseSpeed = Math.min(3.6, 1.45 + (selectedFolio - 1) * 0.26);
+    state.baseSpeed = selectedFolio === 1
+      ? 1.05
+      : Math.min(3.6, 1.45 + (selectedFolio - 1) * 0.26);
     state.aether = 1;
     state.slowing = false;
+    state.tutorialStep = selectedFolio === 1 ? 0 : 4;
+    updateTutorialBanner();
     state.particles = [];
     state.floatingTexts = [];
     state.inscribedMarks = [];
@@ -427,10 +435,40 @@
     gameoverOverlay.classList.remove("hidden");
   }
 
+  const TUTORIAL_MESSAGES = [
+    "Tutorial I/IV · Move the Chronicler with WASD or Arrow Keys",
+    "Tutorial II/IV · Press Q or click Split Hands to split the lap-hands",
+    "Tutorial III/IV · Press 1–4 or click a Mirror Switch to rotate it 45°",
+    "Tutorial IV/IV · Click or walk to a glowing SYNC! relay on the beat"
+  ];
+
+  function updateTutorialBanner() {
+    if (!tutorialBanner) return;
+    if (state.mode === "playing" && state.folio === 1 && state.tutorialStep < 4) {
+      tutorialBanner.textContent = TUTORIAL_MESSAGES[state.tutorialStep];
+      tutorialBanner.classList.remove("hidden");
+    } else {
+      tutorialBanner.classList.add("hidden");
+    }
+  }
+
+  function advanceTutorial(stepCompleted) {
+    if (state.folio !== 1 || state.tutorialStep !== stepCompleted) return;
+    state.tutorialStep += 1;
+    if (state.tutorialStep === 4) {
+      addFloatingText("TUTORIAL COMPLETE!", cx, cy - radius * 0.35, "#805c14");
+      playChime(659.25, 0.45, "sine", 0.14);
+    } else {
+      playChime(523.25, 0.2, "triangle", 0.1);
+    }
+    updateTutorialBanner();
+  }
+
   function toggleSplitHands() {
     if (state.mode !== "playing") return;
     ensureAudio();
     state.splitActive = !state.splitActive;
+    advanceTutorial(1);
     if (state.splitActive) {
       state.splitAngle = normalizeAngle(state.angle + Math.PI);
       state.splitTargetAngle = normalizeAngle(state.targetAngle + Math.PI);
@@ -766,6 +804,7 @@
 
     if (relay.state === "active" && onBeat) {
       relay.state = "synced";
+      advanceTutorial(3);
       state.streak += 1;
       state.score += 300;
       state.aether = Math.min(1, state.aether + 0.25);
@@ -825,6 +864,7 @@
     ensureAudio();
     // Flip switch ON/OFF and rotate connected mirror by exactly 45°
     mirror.active = !mirror.active;
+    advanceTutorial(2);
     mirror.targetAngle += Math.PI / 4;
     const deg = Math.round(((mirror.targetAngle * 180) / Math.PI) % 360);
     const mDist = Math.min(width, height) * 0.44;
@@ -1495,6 +1535,7 @@
     p.y = Math.max(padTop, Math.min(height - padBottom, p.y));
 
     if (p.moving) {
+      advanceTutorial(0);
       p.walkPhase += dt;
       p.stepTimer -= dt;
       if (p.stepTimer <= 0) {
@@ -1645,8 +1686,8 @@
         playTick();
       }
 
-      // Gradually drain ink stability as fading marginalia ink spreads
-      const drainRate = 2.0 + (state.folio - 1) * 0.55;
+      // Gradually drain ink stability as fading marginalia ink spreads (gentle on Folio I)
+      const drainRate = state.folio === 1 ? 0.8 : (2.0 + (state.folio - 1) * 0.55);
       state.inkStability = Math.max(0, state.inkStability - drainRate * dt);
       if (hudInkFill) hudInkFill.style.width = `${Math.round(state.inkStability)}%`;
       if (state.inkStability <= 0) {
