@@ -389,15 +389,22 @@
     state.shakeTime = 0;
     state.elapsedTime = 0;
     state.inkStability = 100;
-    state.splitActive = false;
-    state.relays.forEach((r) => { r.state = "waiting"; });
+    state.splitActive = selectedFolio >= 2;
+    state.relays.forEach((r, idx) => {
+      r.state = "waiting";
+      if (selectedFolio >= 2) {
+        r.period = Math.max(1.8, 2.2 + idx * 0.55);
+      } else {
+        r.period = 2.4 + idx * 0.7;
+      }
+    });
     state.splitAngle = normalizeAngle(state.angle + Math.PI);
     state.splitTargetAngle = normalizeAngle(state.targetAngle + Math.PI);
     if (splitToggle) {
-      splitToggle.textContent = "Split Hands (Q)";
-      splitToggle.classList.remove("active");
+      splitToggle.textContent = state.splitActive ? "Join Hands (Q)" : "Split Hands (Q)";
+      splitToggle.classList.toggle("active", state.splitActive);
     }
-    setPlayerStatus("Inscribing", 0);
+    setPlayerStatus(selectedFolio === 2 ? "Dual Lanes Active" : "Inscribing", 1.6);
 
     // Place the Chronicler at the southern edge of the dial
     state.player.x = cx;
@@ -432,6 +439,8 @@
     victoryScore.textContent = state.score.toLocaleString();
     victoryBest.textContent = bestScore.toLocaleString();
     titleBest.textContent = bestScore.toLocaleString();
+    const vTitle = victoryOverlay.querySelector(".gameover-title");
+    if (vTitle) vTitle.textContent = `Folio ${getFolioLabel(state.folio)} Complete`;
     hud.classList.add("hidden");
     hudFooter.classList.add("hidden");
     if (tutorialBanner) tutorialBanner.classList.add("hidden");
@@ -850,7 +859,7 @@
       // Check if all 4 relays are synchronized
       if (state.relays.every((r) => r.state === "synced")) {
         state.score += 500;
-        if (state.folio === 1) {
+        if (state.folio === 1 || state.folio === 2) {
           updateHUD();
           showVictory();
           return;
