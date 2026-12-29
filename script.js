@@ -26,13 +26,30 @@
   const soundToggle = document.getElementById("sound-toggle");
 
   const titleOverlay = document.getElementById("title-overlay");
+  const instructionsOverlay = document.getElementById("instructions-overlay");
+  const levelOverlay = document.getElementById("level-overlay");
   const gameoverOverlay = document.getElementById("gameover-overlay");
   const titleBest = document.getElementById("title-best");
+  const selectedFolioLabel = document.getElementById("selected-folio-label");
   const finalScore = document.getElementById("final-score");
   const finalFolio = document.getElementById("final-folio");
   const finalBest = document.getElementById("final-best");
   const startBtn = document.getElementById("start-btn");
+  const levelBtn = document.getElementById("level-btn");
+  const instructionsBtn = document.getElementById("instructions-btn");
+  const instructionsBackBtn = document.getElementById("instructions-back-btn");
+  const levelPlayBtn = document.getElementById("level-play-btn");
+  const levelBackBtn = document.getElementById("level-back-btn");
+  const folioCards = document.querySelectorAll(".folio-card");
   const restartBtn = document.getElementById("restart-btn");
+
+  const FOLIO_NAMES = {
+    1: "Apprentice",
+    2: "Scribe",
+    3: "Horologist",
+    4: "Archivist"
+  };
+  let selectedFolio = 1;
 
   // Audio (Web Audio API procedural clockwork sounds)
   let audioCtx = null;
@@ -276,13 +293,13 @@
     ensureAudio();
     state.mode = "playing";
     state.score = 0;
-    state.folio = 1;
+    state.folio = selectedFolio;
     state.sealsInFolio = 0;
     state.lives = state.maxLives;
     state.streak = 0;
     state.angle = -Math.PI / 2;
     state.dir = 1;
-    state.baseSpeed = 1.45;
+    state.baseSpeed = Math.min(3.6, 1.45 + (selectedFolio - 1) * 0.26);
     state.aether = 1;
     state.slowing = false;
     state.particles = [];
@@ -295,6 +312,8 @@
     updateHUD();
 
     titleOverlay.classList.add("hidden");
+    instructionsOverlay.classList.add("hidden");
+    levelOverlay.classList.add("hidden");
     gameoverOverlay.classList.add("hidden");
     hud.classList.remove("hidden");
     hudFooter.classList.remove("hidden");
@@ -401,6 +420,44 @@
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
 
+  instructionsBtn.addEventListener("click", () => {
+    ensureAudio();
+    playTick();
+    titleOverlay.classList.add("hidden");
+    instructionsOverlay.classList.remove("hidden");
+  });
+
+  instructionsBackBtn.addEventListener("click", () => {
+    playTick();
+    instructionsOverlay.classList.add("hidden");
+    titleOverlay.classList.remove("hidden");
+  });
+
+  levelBtn.addEventListener("click", () => {
+    ensureAudio();
+    playTick();
+    titleOverlay.classList.add("hidden");
+    levelOverlay.classList.remove("hidden");
+  });
+
+  levelBackBtn.addEventListener("click", () => {
+    playTick();
+    levelOverlay.classList.add("hidden");
+    titleOverlay.classList.remove("hidden");
+  });
+
+  levelPlayBtn.addEventListener("click", startGame);
+
+  folioCards.forEach((card) => {
+    card.addEventListener("click", () => {
+      ensureAudio();
+      playTick();
+      selectedFolio = Number(card.dataset.folio) || 1;
+      folioCards.forEach((c) => c.classList.toggle("active", c === card));
+      selectedFolioLabel.textContent = `Folio ${getFolioLabel(selectedFolio)} — ${FOLIO_NAMES[selectedFolio]}`;
+    });
+  });
+
   soundToggle.addEventListener("click", (e) => {
     e.stopPropagation();
     soundEnabled = !soundEnabled;
@@ -426,6 +483,12 @@
       }
     } else if (e.key === "Shift") {
       state.slowing = true;
+    } else if (e.key === "Escape") {
+      if (!instructionsOverlay.classList.contains("hidden") || !levelOverlay.classList.contains("hidden")) {
+        instructionsOverlay.classList.add("hidden");
+        levelOverlay.classList.add("hidden");
+        titleOverlay.classList.remove("hidden");
+      }
     }
   });
 
@@ -436,6 +499,67 @@
   });
 
   // Drawing Helpers
+  // Animated interlocking antique clock gears behind the dial
+  function drawGear(x, y, outerR, teeth, angle, color, strokeColor) {
+    const innerR = outerR * 0.82;
+    const hubR = outerR * 0.28;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+
+    ctx.beginPath();
+    for (let i = 0; i < teeth; i++) {
+      const a0 = (i / teeth) * Math.PI * 2;
+      const a1 = a0 + (0.28 / teeth) * Math.PI * 2;
+      const a2 = a0 + (0.5 / teeth) * Math.PI * 2;
+      const a3 = a0 + (0.78 / teeth) * Math.PI * 2;
+      if (i === 0) ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      else ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+      ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+      ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
+    }
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Inner spoke cutout illusion
+    ctx.beginPath();
+    ctx.arc(0, 0, innerR * 0.72, 0, Math.PI * 2);
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    for (let s = 0; s < 5; s++) {
+      const sa = (s / 5) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(sa) * hubR, Math.sin(sa) * hubR);
+      ctx.lineTo(Math.cos(sa) * innerR * 0.72, Math.sin(sa) * innerR * 0.72);
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    ctx.beginPath();
+    ctx.arc(0, 0, hubR, 0, Math.PI * 2);
+    ctx.fillStyle = strokeColor;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBackgroundGears() {
+    const t = state.idleTime;
+    const brassFill = "rgba(197, 148, 45, 0.22)";
+    const brassEdge = "rgba(128, 92, 20, 0.36)";
+    drawGear(cx - radius * 1.15, cy - radius * 0.62, radius * 0.48, 14, t * 0.22, brassFill, brassEdge);
+    drawGear(cx + radius * 1.18, cy + radius * 0.52, radius * 0.58, 16, -t * 0.18, brassFill, brassEdge);
+    drawGear(cx + radius * 1.05, cy - radius * 0.78, radius * 0.34, 10, t * 0.34, brassFill, brassEdge);
+    drawGear(cx - radius * 1.08, cy + radius * 0.72, radius * 0.38, 12, -t * 0.28, brassFill, brassEdge);
+  }
+
   function drawClockDecor() {
     ctx.save();
     ctx.translate(cx, cy);
@@ -751,6 +875,7 @@
 
     ctx.drawImage(parchmentCanvas, 0, 0, width, height);
 
+    drawBackgroundGears();
     drawClockDecor();
     drawInscribedMarks();
     drawTargetSeal();

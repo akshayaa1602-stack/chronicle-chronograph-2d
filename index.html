@@ -47,9 +47,9 @@
       <button id="sound-toggle" class="icon-btn" type="button" title="Toggle Chimes">♫</button>
     </footer>
 
-    <!-- Start / Title Overlay -->
+    <!-- Start / Main Menu Overlay -->
     <section id="title-overlay" class="overlay">
-      <div class="title-card">
+      <div class="title-card menu-card">
         <div class="illuminated-badge">G0655</div>
         <h1 class="game-title">
           <span class="drop-cap">C</span>hronical<br />
@@ -57,13 +57,68 @@
         </h1>
         <p class="subtitle">An Illuminated Horological Manuscript</p>
         <div class="divider-ornament"><span>✦</span></div>
-        <p class="instructions">
-          Strike the chronicle with <strong>SPACE</strong> or <strong>CLICK</strong><br />
-          as the brass hand crosses the gilded seal.<br />
-          Hold <strong>SHIFT</strong> to slow the sands of time.
-        </p>
-        <button id="start-btn" class="wax-btn" type="button">Begin Chronicle</button>
+
+        <div class="menu-actions" role="navigation" aria-label="Main Menu">
+          <button id="start-btn" class="wax-btn menu-btn" type="button">Start Game</button>
+          <button id="level-btn" class="parchment-btn menu-btn" type="button">Level Selection</button>
+          <button id="instructions-btn" class="parchment-btn menu-btn" type="button">Instructions</button>
+        </div>
+
+        <p class="selected-folio-line">Selected: <strong id="selected-folio-label">Folio I — Apprentice</strong></p>
         <p class="best-score-line">Best Record: <span id="title-best">0</span></p>
+      </div>
+    </section>
+
+    <!-- Instructions Modal -->
+    <section id="instructions-overlay" class="overlay hidden">
+      <div class="title-card modal-card">
+        <div class="illuminated-badge">CODEX</div>
+        <h2 class="game-title gameover-title">Instructions</h2>
+        <div class="divider-ornament"><span>✦</span></div>
+        <ul class="codex-list">
+          <li><strong>Strike the Seal:</strong> Press <strong>SPACE</strong> or <strong>CLICK / TAP</strong> when the brass hand crosses the glowing seal.</li>
+          <li><strong>Slow Time:</strong> Hold <strong>SHIFT</strong> to spend your <strong>Sands</strong> gauge and slow the clock hand.</li>
+          <li><strong>Gold Seals:</strong> Standard chronicle seals that build your streak multiplier.</li>
+          <li><strong>Sapphire Seals:</strong> Restore extra sands of time when struck (Folio II+).</li>
+          <li><strong>Crimson Seals:</strong> Reverse the clock hand direction upon strike (Folio III+).</li>
+          <li><strong>Wax Seals (Lives):</strong> Missing a seal cracks one of your three wax seals.</li>
+        </ul>
+        <button id="instructions-back-btn" class="wax-btn menu-btn" type="button">Return to Menu</button>
+      </div>
+    </section>
+
+    <!-- Level Selection Modal -->
+    <section id="level-overlay" class="overlay hidden">
+      <div class="title-card modal-card">
+        <div class="illuminated-badge">FOLIOS</div>
+        <h2 class="game-title gameover-title">Level Selection</h2>
+        <div class="divider-ornament"><span>✦</span></div>
+        <div class="folio-grid" role="group" aria-label="Choose Starting Folio">
+          <button class="folio-card active" data-folio="1" type="button">
+            <span class="folio-numeral">I</span>
+            <span class="folio-name">Apprentice</span>
+            <span class="folio-desc">Gentle pace · Gold seals</span>
+          </button>
+          <button class="folio-card" data-folio="2" type="button">
+            <span class="folio-numeral">II</span>
+            <span class="folio-name">Scribe</span>
+            <span class="folio-desc">Steady pace · Sapphire seals</span>
+          </button>
+          <button class="folio-card" data-folio="3" type="button">
+            <span class="folio-numeral">III</span>
+            <span class="folio-name">Horologist</span>
+            <span class="folio-desc">Brisk pace · Crimson reverses</span>
+          </button>
+          <button class="folio-card" data-folio="4" type="button">
+            <span class="folio-numeral">IV</span>
+            <span class="folio-name">Archivist</span>
+            <span class="folio-desc">Swift pace · Narrow arcs</span>
+          </button>
+        </div>
+        <div class="modal-actions">
+          <button id="level-play-btn" class="wax-btn" type="button">Play Selected</button>
+          <button id="level-back-btn" class="parchment-btn" type="button">Back</button>
+        </div>
       </div>
     </section>
 
