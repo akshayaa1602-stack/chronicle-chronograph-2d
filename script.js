@@ -38,7 +38,12 @@
   const instructionsOverlay = document.getElementById("instructions-overlay");
   const levelOverlay = document.getElementById("level-overlay");
   const victoryOverlay = document.getElementById("victory-overlay");
+  const pauseOverlay = document.getElementById("pause-overlay");
   const gameoverOverlay = document.getElementById("gameover-overlay");
+  const pauseBtn = document.getElementById("pause-btn");
+  const resumeBtn = document.getElementById("resume-btn");
+  const pauseRestartBtn = document.getElementById("pause-restart-btn");
+  const pauseMenuBtn = document.getElementById("pause-menu-btn");
   const victoryScore = document.getElementById("victory-score");
   const victoryBest = document.getElementById("victory-best");
   const nextFolioBtn = document.getElementById("next-folio-btn");
@@ -425,6 +430,7 @@
     instructionsOverlay.classList.add("hidden");
     levelOverlay.classList.add("hidden");
     victoryOverlay.classList.add("hidden");
+    pauseOverlay.classList.add("hidden");
     gameoverOverlay.classList.add("hidden");
     hud.classList.remove("hidden");
     hudFooter.classList.remove("hidden");
@@ -608,9 +614,39 @@
     updateHUD();
   }
 
+  function togglePause() {
+    if (state.mode === "playing") {
+      state.mode = "paused";
+      state.slowing = false;
+      pauseOverlay.classList.remove("hidden");
+      setPlayerStatus("Paused", 0);
+    } else if (state.mode === "paused") {
+      state.mode = "playing";
+      lastTime = performance.now();
+      pauseOverlay.classList.add("hidden");
+      setPlayerStatus("Inscribing", 0);
+    }
+  }
+
+  function returnToMenu() {
+    state.mode = "title";
+    state.slowing = false;
+    pauseOverlay.classList.add("hidden");
+    victoryOverlay.classList.add("hidden");
+    gameoverOverlay.classList.add("hidden");
+    hud.classList.add("hidden");
+    hudFooter.classList.add("hidden");
+    if (tutorialBanner) tutorialBanner.classList.add("hidden");
+    titleOverlay.classList.remove("hidden");
+  }
+
   // Input listeners
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
+  if (pauseBtn) pauseBtn.addEventListener("click", (e) => { e.stopPropagation(); togglePause(); });
+  if (resumeBtn) resumeBtn.addEventListener("click", togglePause);
+  if (pauseRestartBtn) pauseRestartBtn.addEventListener("click", startGame);
+  if (pauseMenuBtn) pauseMenuBtn.addEventListener("click", returnToMenu);
   if (victoryRetryBtn) victoryRetryBtn.addEventListener("click", startGame);
   if (nextFolioBtn) {
     nextFolioBtn.addEventListener("click", () => {
@@ -766,11 +802,15 @@
         const m = state.mirrors[Number(k) - 1];
         if (m) toggleMirrorPanel(m);
       }
+    } else if (k === "p") {
+      if (!e.repeat && (state.mode === "playing" || state.mode === "paused")) togglePause();
     } else if (e.key === "Escape") {
       if (!instructionsOverlay.classList.contains("hidden") || !levelOverlay.classList.contains("hidden")) {
         instructionsOverlay.classList.add("hidden");
         levelOverlay.classList.add("hidden");
         titleOverlay.classList.remove("hidden");
+      } else if (state.mode === "playing" || state.mode === "paused") {
+        togglePause();
       }
     }
   });
@@ -1714,7 +1754,7 @@
   function loop(now) {
     const rawDt = (now - lastTime) / 1000;
     lastTime = now;
-    const dt = Math.min(rawDt, 0.05);
+    const dt = state.mode === "paused" ? 0 : Math.min(rawDt, 0.05);
     state.idleTime += dt;
 
     // Update
@@ -1768,8 +1808,8 @@
       updateRelays();
       updateMirrors(dt);
       updatePlayer(dt);
-    } else {
-      // Gentle ambient sweep on title / gameover
+    } else if (state.mode !== "paused") {
+      // Gentle ambient sweep on title / gameover / victory
       state.angle = normalizeAngle(state.angle + dt * 0.35);
     }
 
