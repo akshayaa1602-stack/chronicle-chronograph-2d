@@ -917,23 +917,12 @@
         addFloatingText("DUAL-LANE HARMONY +150", cx, cy + radius * 0.34, "#1e4268");
       }
 
-      // Check if all 4 relays are synchronized
+      // Check if all 4 relays are synchronized (Win condition for every Folio)
       if (state.relays.every((r) => r.state === "synced")) {
         state.score += 500;
-        if (state.folio === 1 || state.folio === 2) {
-          updateHUD();
-          showVictory();
-          return;
-        }
-        state.folio += 1;
-        state.baseSpeed = Math.min(3.6, state.baseSpeed + 0.2);
-        addFloatingText("ALL RELAYS IN HARMONY +500", cx, cy - radius * 0.36, "#805c14");
-        playChime(659.25, 0.55, "sine", 0.16);
-        setTimeout(() => {
-          if (state.mode === "playing") {
-            state.relays.forEach((r) => { r.state = "waiting"; });
-          }
-        }, 900);
+        updateHUD();
+        showVictory();
+        return;
       }
       updateHUD();
     } else if (relay.state === "active" && !onBeat) {
