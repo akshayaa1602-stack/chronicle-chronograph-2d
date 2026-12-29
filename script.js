@@ -30,6 +30,7 @@
   const hudStatus = document.getElementById("hud-status");
   const hudPos = document.getElementById("hud-pos");
   const aetherFill = document.getElementById("aether-fill");
+  const splitToggle = document.getElementById("split-toggle");
   const soundToggle = document.getElementById("sound-toggle");
 
   const titleOverlay = document.getElementById("title-overlay");
@@ -211,6 +212,9 @@
     targetAngle: 0,
     targetArc: 0.34, // radians half-width of tolerance
     targetType: "gold", // "gold" | "crimson" | "sapphire"
+    splitActive: false,
+    splitAngle: Math.PI / 2,
+    splitTargetAngle: Math.PI,
     lastTickIndex: -1,
     flashAlpha: 0,
     flashColor: "#f0c954",
@@ -355,6 +359,13 @@
     state.flashAlpha = 0;
     state.shakeTime = 0;
     state.elapsedTime = 0;
+    state.splitActive = false;
+    state.splitAngle = normalizeAngle(state.angle + Math.PI);
+    state.splitTargetAngle = normalizeAngle(state.targetAngle + Math.PI);
+    if (splitToggle) {
+      splitToggle.textContent = "Split Hands (Q)";
+      splitToggle.classList.remove("active");
+    }
     setPlayerStatus("Inscribing", 0);
 
     // Place the Chronicler at the southern edge of the dial
@@ -398,13 +409,37 @@
     gameoverOverlay.classList.remove("hidden");
   }
 
+  function toggleSplitHands() {
+    if (state.mode !== "playing") return;
+    ensureAudio();
+    state.splitActive = !state.splitActive;
+    if (state.splitActive) {
+      state.splitAngle = normalizeAngle(state.angle + Math.PI);
+      state.splitTargetAngle = normalizeAngle(state.targetAngle + Math.PI);
+      setPlayerStatus("Hands Split", 1.2);
+      playChime(698.46, 0.25, "sine", 0.12);
+      addParticles(cx, cy, "#4c86b8", 16);
+    } else {
+      setPlayerStatus("Hands Joined", 1.0);
+      playChime(440, 0.2, "triangle", 0.1);
+    }
+    if (splitToggle) {
+      splitToggle.textContent = state.splitActive ? "Join Hands (Q)" : "Split Hands (Q)";
+      splitToggle.classList.toggle("active", state.splitActive);
+    }
+  }
+
   function attemptStrike() {
     if (state.mode !== "playing") return;
     ensureAudio();
 
-    const diff = angleDiff(state.angle, state.targetAngle);
-    const tx = cx + Math.cos(state.targetAngle) * (radius * 0.84);
-    const ty = cy + Math.sin(state.targetAngle) * (radius * 0.84);
+    const diffPrimary = angleDiff(state.angle, state.targetAngle);
+    const diffSplit = state.splitActive ? angleDiff(state.splitAngle, state.splitTargetAngle) : Infinity;
+    const hitSplit = state.splitActive && diffSplit <= state.targetArc && diffSplit < diffPrimary;
+    const activeAngle = hitSplit ? state.splitTargetAngle : state.targetAngle;
+    const diff = hitSplit ? diffSplit : diffPrimary;
+    const tx = cx + Math.cos(activeAngle) * (radius * 0.84);
+    const ty = cy + Math.sin(activeAngle) * (radius * 0.84);
 
     if (diff <= state.targetArc) {
       const perfect = diff <= state.targetArc * 0.4;
@@ -448,7 +483,11 @@
         playChime(659.25, 0.55, "sine", 0.16);
       }
 
-      spawnTarget(state.angle);
+      if (hitSplit) {
+        state.splitTargetAngle = normalizeAngle(state.splitAngle + (-state.dir) * (Math.PI * 0.65 + Math.random() * 1.1));
+      } else {
+        spawnTarget(state.angle);
+      }
     } else {
       // Missed strike
       state.streak = 0;
@@ -480,6 +519,13 @@
   // Input listeners
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
+
+  if (splitToggle) {
+    splitToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleSplitHands();
+    });
+  }
 
   instructionsBtn.addEventListener("click", () => {
     ensureAudio();
@@ -574,6 +620,8 @@
       }
     } else if (e.key === "Shift") {
       state.slowing = true;
+    } else if (k === "q") {
+      if (!e.repeat) toggleSplitHands();
     } else if (e.key === "Escape") {
       if (!instructionsOverlay.classList.contains("hidden") || !levelOverlay.classList.contains("hidden")) {
         instructionsOverlay.classList.add("hidden");
@@ -884,6 +932,54 @@
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
+    // Secondary Sapphire Split Target & Relay Connection
+    if (state.splitActive) {
+      const sStart = state.splitTargetAngle - state.targetArc;
+      const sEnd = state.splitTargetAngle + state.targetArc;
+      ctx.beginPath();
+      ctx.arc(0, 0, arcRadius * 0.86, sStart, sEnd);
+      ctx.strokeStyle = "rgba(76, 134, 184, 0.45)";
+      ctx.lineWidth = 22;
+      ctx.lineCap = "round";
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, arcRadius * 0.86, sStart, sEnd);
+      ctx.strokeStyle = "#1e4268";
+      ctx.lineWidth = 11;
+      ctx.lineCap = "round";
+      ctx.stroke();
+
+      const stx = Math.cos(state.splitTargetAngle) * (arcRadius * 0.86);
+      const sty = Math.sin(state.splitTargetAngle) * (arcRadius * 0.86);
+      ctx.beginPath();
+      ctx.arc(stx, sty, 6.5 * pulse, 0, Math.PI * 2);
+      ctx.fillStyle = "#6aa5db";
+      ctx.fill();
+      ctx.strokeStyle = "#2b1d0e";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Visual link from primary hand to East relay, split hand to West relay
+      const rRelay = radius * 1.12;
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.8;
+
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(state.angle) * (radius * 0.88), Math.sin(state.angle) * (radius * 0.88));
+      ctx.lineTo(rRelay, 0);
+      ctx.strokeStyle = "rgba(240, 201, 84, 0.72)";
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(state.splitAngle) * (radius * 0.78), Math.sin(state.splitAngle) * (radius * 0.78));
+      ctx.lineTo(-rRelay, 0);
+      ctx.strokeStyle = "rgba(76, 134, 184, 0.8)";
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -934,6 +1030,28 @@
     ctx.lineWidth = 1.6;
     ctx.stroke();
     ctx.restore();
+
+    // Split Lap-Hand (Sapphire counter-rotating hand)
+    if (state.splitActive) {
+      ctx.save();
+      ctx.rotate(state.splitAngle);
+      ctx.beginPath();
+      ctx.moveTo(-radius * 0.14, 0);
+      ctx.lineTo(radius * 0.56, -3.5);
+      ctx.lineTo(radius * 0.78, 0);
+      ctx.lineTo(radius * 0.56, 3.5);
+      ctx.closePath();
+      const sGrad = ctx.createLinearGradient(-radius * 0.12, 0, radius * 0.78, 0);
+      sGrad.addColorStop(0, "#102840");
+      sGrad.addColorStop(0.5, "#1e4268");
+      sGrad.addColorStop(1, "#6aa5db");
+      ctx.fillStyle = sGrad;
+      ctx.fill();
+      ctx.strokeStyle = "#f0c954";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    }
 
     ctx.rotate(state.angle);
 
@@ -1185,6 +1303,9 @@
       }
 
       state.angle = normalizeAngle(state.angle + state.dir * state.baseSpeed * speedFactor * dt);
+      if (state.splitActive) {
+        state.splitAngle = normalizeAngle(state.splitAngle - state.dir * state.baseSpeed * speedFactor * 0.92 * dt);
+      }
 
       const tickIndex = Math.floor((state.angle / (Math.PI * 2)) * 12);
       if (tickIndex !== state.lastTickIndex) {

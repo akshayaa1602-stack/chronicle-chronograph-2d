@@ -313,6 +313,18 @@ body {
   text-decoration: line-through;
 }
 
+.hud-split-btn {
+  padding: 6px 14px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+.hud-split-btn.active {
+  background: linear-gradient(180deg, #2d5f91, #1e4268);
+  color: #fdf3d7;
+  border-color: var(--gold-bright);
+}
+
 /* Overlays */
 .overlay {
   position: absolute;
