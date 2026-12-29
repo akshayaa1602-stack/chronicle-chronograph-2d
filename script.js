@@ -393,7 +393,7 @@
     state.relays.forEach((r, idx) => {
       r.state = "waiting";
       if (selectedFolio >= 2) {
-        r.period = Math.max(1.8, 2.2 + idx * 0.55);
+        r.period = Math.max(1.6, 1.9 + idx * 0.45);
       } else {
         r.period = 2.4 + idx * 0.7;
       }
@@ -838,9 +838,10 @@
     const rx = cx + Math.cos(relay.angle) * rDist;
     const ry = cy + Math.sin(relay.angle) * rDist;
 
-    // Master beat timing window (0.0..0.30 or 0.70..1.0 around the beat peak)
+    // Master beat timing window (tighter on Folio II+)
     const beatPhase = (state.idleTime * 1.4) % 1;
-    const onBeat = beatPhase <= 0.30 || beatPhase >= 0.70;
+    const windowSize = state.folio >= 2 ? 0.24 : 0.30;
+    const onBeat = beatPhase <= windowSize || beatPhase >= (1 - windowSize);
 
     if (relay.state === "active" && onBeat) {
       relay.state = "synced";
@@ -1739,8 +1740,10 @@
         playTick();
       }
 
-      // Gradually drain ink stability as fading marginalia ink spreads (gentle on Folio I)
-      const drainRate = state.folio === 1 ? 0.8 : (2.0 + (state.folio - 1) * 0.55);
+      // Gradually drain ink stability as fading marginalia ink spreads (gentle on Folio I, brisk on Folio II+)
+      const drainRate = state.folio === 1
+        ? 0.8
+        : (state.folio === 2 ? 3.6 : 4.2 + (state.folio - 3) * 0.65);
       state.inkStability = Math.max(0, state.inkStability - drainRate * dt);
       if (hudInkFill) hudInkFill.style.width = `${Math.round(state.inkStability)}%`;
       if (state.inkStability <= 0) {
