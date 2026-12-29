@@ -254,7 +254,10 @@
       moving: false,
       targetX: null,
       targetY: null,
-      stepTimer: 0
+      stepTimer: 0,
+      inInkZone: false,
+      mirrorCooldowns: [0, 0, 0, 0],
+      relayCooldowns: [0, 0, 0, 0]
     }
   };
 
@@ -1502,6 +1505,74 @@
 
     if (hudPos) {
       hudPos.textContent = `${Math.round(p.x)}, ${Math.round(p.y)}`;
+    }
+
+    checkCollisions(dt);
+  }
+
+  function checkCollisions(dt) {
+    const p = state.player;
+    const pr = p.radius;
+
+    // 1. Central hub pivot solid collision pushback
+    const hubDist = Math.hypot(p.x - cx, p.y - cy);
+    const minHubDist = pr + 14;
+    if (hubDist > 0 && hubDist < minHubDist) {
+      const nx = (p.x - cx) / hubDist;
+      const ny = (p.y - cy) / hubDist;
+      p.x = cx + nx * minHubDist;
+      p.y = cy + ny * minHubDist;
+    }
+
+    // 2. Player <-> Relay stations collision
+    const rDist = radius * 1.12;
+    for (let i = 0; i < state.relays.length; i++) {
+      if (p.relayCooldowns[i] > 0) p.relayCooldowns[i] -= dt;
+      const r = state.relays[i];
+      const rx = cx + Math.cos(r.angle) * rDist;
+      const ry = cy + Math.sin(r.angle) * rDist;
+      if (Math.hypot(p.x - rx, p.y - ry) <= pr + 16 && p.relayCooldowns[i] <= 0) {
+        if (r.state === "active") {
+          trySyncRelay(r);
+          p.relayCooldowns[i] = 0.85;
+        }
+      }
+    }
+
+    // 3. Player <-> Mirror panel switches collision
+    const mDist = Math.min(width, height) * 0.44;
+    for (let i = 0; i < state.mirrors.length; i++) {
+      if (p.mirrorCooldowns[i] > 0) p.mirrorCooldowns[i] -= dt;
+      const m = state.mirrors[i];
+      const mx = cx + Math.cos(m.anglePos) * mDist;
+      const my = cy + Math.sin(m.anglePos) * mDist;
+      if (Math.hypot(p.x - mx, p.y - my) <= pr + 22 && p.mirrorCooldowns[i] <= 0) {
+        toggleMirrorPanel(m);
+        p.mirrorCooldowns[i] = 0.7;
+      }
+    }
+
+    // 4. Player <-> Marginalia ink zones collision
+    const spread = Math.max(0, Math.min(1, 1 - state.inkStability / 100));
+    const inkRadius = Math.min(width, height) * (0.20 + spread * 0.44) * 0.78;
+    const corners = [
+      [0, 0],
+      [width, 0],
+      [0, height],
+      [width, height]
+    ];
+    p.inInkZone = false;
+    if (spread > 0.04) {
+      for (const [cx0, cy0] of corners) {
+        if (Math.hypot(p.x - cx0, p.y - cy0) < inkRadius) {
+          p.inInkZone = true;
+          break;
+        }
+      }
+    }
+    if (p.inInkZone) {
+      state.inkStability = Math.max(0, state.inkStability - 4.2 * dt);
+      if (state.statusTimer <= 0 && hudStatus) hudStatus.textContent = "In Ink Zone!";
     }
   }
 
