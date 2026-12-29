@@ -619,7 +619,80 @@
     drawGear(cx - radius * 1.08, cy + radius * 0.72, radius * 0.38, 12, -t * 0.28, brassFill, brassEdge);
   }
 
+  // Multiple Relay Stations positioned around the outer bezel
+  function drawRelayStations() {
+    const stations = [
+      { angle: -Math.PI / 2, label: "N" },
+      { angle: 0, label: "E" },
+      { angle: Math.PI / 2, label: "S" },
+      { angle: Math.PI, label: "W" }
+    ];
+    const rDist = radius * 1.12;
+    const activeIdx = Math.floor(((state.idleTime * 1.4) % 4));
+
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Engraved golden conduit ring linking all relay stations
+    ctx.beginPath();
+    ctx.arc(0, 0, rDist, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(197, 148, 45, 0.38)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    stations.forEach((st, i) => {
+      const sx = Math.cos(st.angle) * rDist;
+      const sy = Math.sin(st.angle) * rDist;
+      const playerNear = state.mode === "playing" &&
+        Math.hypot(state.player.x - (cx + sx), state.player.y - (cy + sy)) < 58;
+      const isBeatActive = i === activeIdx;
+      const lit = playerNear || isBeatActive;
+
+      // Conduit spoke to the main bezel
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(st.angle) * (radius * 1.03), Math.sin(st.angle) * (radius * 1.03));
+      ctx.lineTo(sx, sy);
+      ctx.strokeStyle = lit ? "rgba(240, 201, 84, 0.85)" : "rgba(128, 92, 20, 0.45)";
+      ctx.lineWidth = lit ? 3 : 2;
+      ctx.stroke();
+
+      // Relay outer glow when lit
+      if (lit) {
+        const glow = ctx.createRadialGradient(sx, sy, 2, sx, sy, 24);
+        glow.addColorStop(0, playerNear ? "rgba(106, 165, 219, 0.7)" : "rgba(240, 201, 84, 0.55)");
+        glow.addColorStop(1, "rgba(240, 201, 84, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 24, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Relay brass housing
+      ctx.beginPath();
+      ctx.arc(sx, sy, 11, 0, Math.PI * 2);
+      ctx.fillStyle = "#e6cfa0";
+      ctx.fill();
+      ctx.strokeStyle = "#805c14";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Relay jewel core
+      ctx.beginPath();
+      ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = playerNear ? "#4c86b8" : (isBeatActive ? "#f0c954" : "#8a231c");
+      ctx.fill();
+      ctx.strokeStyle = "#2b1d0e";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    });
+
+    ctx.restore();
+  }
+
   function drawClockDecor() {
+    drawRelayStations();
     ctx.save();
     ctx.translate(cx, cy);
 
@@ -694,6 +767,9 @@
       const ry = Math.sin(a) * (radius * 0.67);
       ctx.fillText(ROMAN[i], rx, ry);
     }
+
+    // Inner rotating concentric gear ring inside the dial
+    drawGear(0, 0, radius * 0.52, 24, -state.idleTime * 0.14, "rgba(197, 148, 45, 0.12)", "rgba(128, 92, 20, 0.28)");
 
     // Inner ornate compass star
     ctx.beginPath();
@@ -793,8 +869,38 @@
   }
 
   function drawClockHand() {
+    const beatPulse = Math.max(0, 1 - ((state.idleTime * 1.4) % 1) * 1.6);
+
     ctx.save();
     ctx.translate(cx, cy);
+
+    // Secondary slow antique hour hand
+    ctx.save();
+    ctx.rotate(state.angle * 0.12 - Math.PI / 6);
+    ctx.beginPath();
+    ctx.moveTo(-radius * 0.1, 0);
+    ctx.lineTo(radius * 0.42, -3.5);
+    ctx.lineTo(radius * 0.52, 0);
+    ctx.lineTo(radius * 0.42, 3.5);
+    ctx.closePath();
+    ctx.fillStyle = "#4e3620";
+    ctx.fill();
+    ctx.strokeStyle = "#c5942d";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+
+    // Secondary fine crimson filigree needle
+    ctx.save();
+    ctx.rotate(-state.angle * 0.5 + Math.PI / 3);
+    ctx.beginPath();
+    ctx.moveTo(-radius * 0.2, 0);
+    ctx.lineTo(radius * 0.72, 0);
+    ctx.strokeStyle = "rgba(138, 35, 28, 0.65)";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+
     ctx.rotate(state.angle);
 
     // Hand shadow
@@ -826,9 +932,17 @@
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Center crimson wax pivot cap
+    // Center crimson wax pivot cap & Master Beat Indicator
+    if (beatPulse > 0.02) {
+      ctx.beginPath();
+      ctx.arc(0, 0, 12 + (1 - beatPulse) * 24, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(240, 201, 84, ${beatPulse * 0.75})`;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+
     ctx.beginPath();
-    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.arc(0, 0, 12 + beatPulse * 2, 0, Math.PI * 2);
     ctx.fillStyle = "#8a231c";
     ctx.fill();
     ctx.strokeStyle = "#f0c954";
@@ -836,8 +950,8 @@
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(0, 0, 4, 0, Math.PI * 2);
-    ctx.fillStyle = "#f0c954";
+    ctx.arc(0, 0, 4.5 + beatPulse * 1.5, 0, Math.PI * 2);
+    ctx.fillStyle = beatPulse > 0.4 ? "#fff4bd" : "#f0c954";
     ctx.fill();
 
     ctx.restore();
