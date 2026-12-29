@@ -222,6 +222,7 @@
     shakeMag: 0,
     idleTime: 0,
     elapsedTime: 0,
+    inkStability: 100, // 0..100 fading marginalia ink meter
     playerStatus: "Ready",
     statusTimer: 0,
     relays: [
@@ -342,7 +343,7 @@
     hudLives.textContent = sealsText.trim();
     if (hudSyncText) hudSyncText.textContent = `${state.sealsInFolio}/${state.sealsPerFolio}`;
     if (hudSyncFill) hudSyncFill.style.width = `${Math.round((state.sealsInFolio / state.sealsPerFolio) * 100)}%`;
-    if (hudInkFill) hudInkFill.style.width = `${Math.round((state.lives / state.maxLives) * 100)}%`;
+    if (hudInkFill) hudInkFill.style.width = `${Math.round(Math.max(0, Math.min(100, state.inkStability)))}%`;
     if (hudTimer) hudTimer.textContent = formatTime(state.elapsedTime);
     if (hudBeatVal) {
       const bpm = Math.round(72 + (state.baseSpeed / 3.6) * 60);
@@ -371,6 +372,7 @@
     state.flashAlpha = 0;
     state.shakeTime = 0;
     state.elapsedTime = 0;
+    state.inkStability = 100;
     state.splitActive = false;
     state.relays.forEach((r) => { r.state = "waiting"; });
     state.splitAngle = normalizeAngle(state.angle + Math.PI);
@@ -481,6 +483,7 @@
       }
 
       addParticles(tx, ty, perfect ? "#f0c954" : "#c5942d", perfect ? 26 : 16);
+      state.inkStability = Math.min(100, state.inkStability + (perfect ? 14 : 9));
       setPlayerStatus(perfect ? "Gilded Hit!" : "Relay Synced", 1.1);
       state.flashAlpha = perfect ? 0.28 : 0.14;
       state.flashColor = perfect ? "#f0c954" : "#ffffff";
@@ -763,6 +766,7 @@
       state.streak += 1;
       state.score += 300;
       state.aether = Math.min(1, state.aether + 0.25);
+      state.inkStability = Math.min(100, state.inkStability + 24);
       state.flashAlpha = 0.22;
       state.flashColor = "#f0c954";
       addParticles(rx, ry, "#f0c954", 26);
@@ -1226,6 +1230,35 @@
     ctx.restore();
   }
 
+  // Fading marginalia ink zones spreading inward as Ink Stability drops
+  function drawMarginaliaInkZones() {
+    const spread = Math.max(0, Math.min(1, 1 - state.inkStability / 100));
+    if (spread <= 0.02) return;
+
+    const maxR = Math.min(width, height) * (0.20 + spread * 0.44);
+    const pulse = 1 + Math.sin(state.idleTime * 2.2) * 0.04;
+    const corners = [
+      [0, 0],
+      [width, 0],
+      [0, height],
+      [width, height]
+    ];
+
+    ctx.save();
+    for (const [cx0, cy0] of corners) {
+      const r = maxR * pulse;
+      const g = ctx.createRadialGradient(cx0, cy0, r * 0.12, cx0, cy0, r);
+      g.addColorStop(0, `rgba(38, 22, 12, ${0.18 + spread * 0.56})`);
+      g.addColorStop(0.65, `rgba(88, 42, 22, ${0.08 + spread * 0.24})`);
+      g.addColorStop(1, "rgba(88, 42, 22, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx0, cy0, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawClockHand() {
     const beatPulse = Math.max(0, 1 - ((state.idleTime * 1.4) % 1) * 1.6);
 
@@ -1541,6 +1574,16 @@
         playTick();
       }
 
+      // Gradually drain ink stability as fading marginalia ink spreads
+      const drainRate = 2.0 + (state.folio - 1) * 0.55;
+      state.inkStability = Math.max(0, state.inkStability - drainRate * dt);
+      if (hudInkFill) hudInkFill.style.width = `${Math.round(state.inkStability)}%`;
+      if (state.inkStability <= 0) {
+        setPlayerStatus("Ink Faded!", 0);
+        endGame();
+        return;
+      }
+
       aetherFill.style.width = `${Math.round(state.aether * 100)}%`;
       updateRelays();
       updateMirrors(dt);
@@ -1583,6 +1626,7 @@
 
     ctx.drawImage(parchmentCanvas, 0, 0, width, height);
 
+    drawMarginaliaInkZones();
     drawBackgroundGears();
     drawMirrorPanels();
     drawClockDecor();
