@@ -231,10 +231,10 @@
       { id: 3, label: "IV", angle: Math.PI, period: 4.5, phase: 2.7, state: "waiting" }
     ],
     mirrors: [
-      { id: 0, label: "M1", key: "1", anglePos: -Math.PI * 0.78, targetAngle: 0, currentAngle: 0 },
-      { id: 1, label: "M2", key: "2", anglePos: -Math.PI * 0.22, targetAngle: Math.PI / 4, currentAngle: Math.PI / 4 },
-      { id: 2, label: "M3", key: "3", anglePos: Math.PI * 0.22, targetAngle: Math.PI / 2, currentAngle: Math.PI / 2 },
-      { id: 3, label: "M4", key: "4", anglePos: Math.PI * 0.78, targetAngle: Math.PI * 0.75, currentAngle: Math.PI * 0.75 }
+      { id: 0, label: "M1", key: "1", anglePos: -Math.PI * 0.78, targetAngle: 0, currentAngle: 0, active: false },
+      { id: 1, label: "M2", key: "2", anglePos: -Math.PI * 0.22, targetAngle: Math.PI / 4, currentAngle: Math.PI / 4, active: false },
+      { id: 2, label: "M3", key: "3", anglePos: Math.PI * 0.22, targetAngle: Math.PI / 2, currentAngle: Math.PI / 2, active: false },
+      { id: 3, label: "M4", key: "4", anglePos: Math.PI * 0.78, targetAngle: Math.PI * 0.75, currentAngle: Math.PI * 0.75, active: false }
     ],
     particles: [],
     floatingTexts: [],
@@ -816,16 +816,26 @@
   // Multiple Staggered Relay Stations positioned around the outer bezel
   function toggleMirrorPanel(mirror) {
     ensureAudio();
-    // Rotate exactly 45 degrees (PI / 4) on every toggle
+    // Flip switch ON/OFF and rotate connected mirror by exactly 45°
+    mirror.active = !mirror.active;
     mirror.targetAngle += Math.PI / 4;
     const deg = Math.round(((mirror.targetAngle * 180) / Math.PI) % 360);
     const mDist = Math.min(width, height) * 0.44;
     const mx = cx + Math.cos(mirror.anglePos) * mDist;
     const my = cy + Math.sin(mirror.anglePos) * mDist;
-    addParticles(mx, my, "#6aa5db", 10);
-    addFloatingText(`${mirror.label}: ${deg}°`, mx, my - 28, "#1e4268");
-    setPlayerStatus(`Mirror ${mirror.label} → ${deg}°`, 1.0);
-    playChime(587.33, 0.14, "sine", 0.09);
+    const stateLabel = mirror.active ? "ON" : "OFF";
+    const burstColor = mirror.active ? "#f0c954" : "#8a231c";
+
+    addParticles(mx, my, burstColor, mirror.active ? 14 : 8);
+    addFloatingText(`${mirror.label} ${stateLabel} · ${deg}°`, mx, my - 30, mirror.active ? "#1e4268" : "#8a231c");
+    setPlayerStatus(`${mirror.label} ${stateLabel} (${deg}°)`, 1.1);
+
+    if (mirror.active) {
+      playChime(587.33, 0.16, "triangle", 0.12);
+      playChime(880, 0.18, "sine", 0.08);
+    } else {
+      playChime(320, 0.12, "triangle", 0.1);
+    }
   }
 
   function updateMirrors(dt) {
@@ -894,7 +904,8 @@
       ctx.font = 'bold 10px "Palatino Linotype", Georgia, serif';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(`${m.label} [${m.key}] · ${deg}°`, 0, 32);
+      const stateLabel = m.active ? "ON" : "OFF";
+      ctx.fillText(`${m.label} [${m.key}] ${stateLabel} · ${deg}°`, 0, 35);
       ctx.restore();
     }
     ctx.restore();
