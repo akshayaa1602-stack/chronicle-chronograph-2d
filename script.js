@@ -447,6 +447,12 @@
     }
     setPlayerStatus(selectedFolio === 2 ? "Dual Lanes Active" : "Inscribing", 1.6);
 
+    // Reset input & collision state cleanly on restart
+    state.keys = {};
+    state.player.inInkZone = false;
+    state.player.mirrorCooldowns = [0, 0, 0, 0];
+    state.player.relayCooldowns = [0, 0, 0, 0];
+
     // Place the Chronicler at the southern edge of the dial
     state.player.x = cx;
     state.player.y = cy + radius * 1.16;
@@ -487,6 +493,7 @@
     hud.classList.add("hidden");
     hudFooter.classList.add("hidden");
     if (tutorialBanner) tutorialBanner.classList.add("hidden");
+    updateTouchControls();
     victoryOverlay.classList.remove("hidden");
     playChime(659.25, 0.55, "sine", 0.16);
     playChime(783.99, 0.65, "triangle", 0.12);
@@ -508,6 +515,8 @@
 
     hud.classList.add("hidden");
     hudFooter.classList.add("hidden");
+    if (tutorialBanner) tutorialBanner.classList.add("hidden");
+    updateTouchControls();
     gameoverOverlay.classList.remove("hidden");
   }
 
@@ -654,11 +663,13 @@
       state.mode = "paused";
       state.slowing = false;
       pauseOverlay.classList.remove("hidden");
+      updateTouchControls();
       setPlayerStatus("Paused", 0);
     } else if (state.mode === "paused") {
       state.mode = "playing";
       lastTime = performance.now();
       pauseOverlay.classList.add("hidden");
+      updateTouchControls();
       setPlayerStatus("Inscribing", 0);
     }
   }
