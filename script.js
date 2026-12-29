@@ -230,6 +230,12 @@
       { id: 2, label: "III", angle: Math.PI / 2, period: 3.8, phase: 1.8, state: "waiting" },
       { id: 3, label: "IV", angle: Math.PI, period: 4.5, phase: 2.7, state: "waiting" }
     ],
+    mirrors: [
+      { id: 0, label: "M1", key: "1", anglePos: -Math.PI * 0.78, targetAngle: 0, currentAngle: 0 },
+      { id: 1, label: "M2", key: "2", anglePos: -Math.PI * 0.22, targetAngle: Math.PI / 4, currentAngle: Math.PI / 4 },
+      { id: 2, label: "M3", key: "3", anglePos: Math.PI * 0.22, targetAngle: Math.PI / 2, currentAngle: Math.PI / 2 },
+      { id: 3, label: "M4", key: "4", anglePos: Math.PI * 0.78, targetAngle: Math.PI * 0.75, currentAngle: Math.PI * 0.75 }
+    ],
     particles: [],
     floatingTexts: [],
     inscribedMarks: [],
@@ -612,11 +618,26 @@
       if (hitRelay) {
         trySyncRelay(hitRelay);
       } else {
-        // Clicking elsewhere moves the Chronicler toward that point
-        const pad = 42;
-        state.player.targetX = Math.max(pad, Math.min(width - pad, mx));
-        state.player.targetY = Math.max(pad + 36, Math.min(height - pad - 36, my));
-        addParticles(state.player.targetX, state.player.targetY, "#c5942d", 6);
+        // Check if clicking a rotating mirror panel switch
+        const mDist = Math.min(width, height) * 0.44;
+        let hitMirror = null;
+        for (const m of state.mirrors) {
+          const mx2 = cx + Math.cos(m.anglePos) * mDist;
+          const my2 = cy + Math.sin(m.anglePos) * mDist;
+          if (Math.hypot(mx - mx2, my - my2) <= 32) {
+            hitMirror = m;
+            break;
+          }
+        }
+        if (hitMirror) {
+          toggleMirrorPanel(hitMirror);
+        } else {
+          // Clicking elsewhere moves the Chronicler toward that point
+          const pad = 42;
+          state.player.targetX = Math.max(pad, Math.min(width - pad, mx));
+          state.player.targetY = Math.max(pad + 36, Math.min(height - pad - 36, my));
+          addParticles(state.player.targetX, state.player.targetY, "#c5942d", 6);
+        }
       }
     }
   });
@@ -644,6 +665,11 @@
       state.slowing = true;
     } else if (k === "q") {
       if (!e.repeat) toggleSplitHands();
+    } else if (["1", "2", "3", "4"].includes(k)) {
+      if (state.mode === "playing" && !e.repeat) {
+        const m = state.mirrors[Number(k) - 1];
+        if (m) toggleMirrorPanel(m);
+      }
     } else if (e.key === "Escape") {
       if (!instructionsOverlay.classList.contains("hidden") || !levelOverlay.classList.contains("hidden")) {
         instructionsOverlay.classList.add("hidden");
@@ -788,6 +814,92 @@
   }
 
   // Multiple Staggered Relay Stations positioned around the outer bezel
+  function toggleMirrorPanel(mirror) {
+    ensureAudio();
+    // Rotate exactly 45 degrees (PI / 4) on every toggle
+    mirror.targetAngle += Math.PI / 4;
+    const deg = Math.round(((mirror.targetAngle * 180) / Math.PI) % 360);
+    const mDist = Math.min(width, height) * 0.44;
+    const mx = cx + Math.cos(mirror.anglePos) * mDist;
+    const my = cy + Math.sin(mirror.anglePos) * mDist;
+    addParticles(mx, my, "#6aa5db", 10);
+    addFloatingText(`${mirror.label}: ${deg}°`, mx, my - 28, "#1e4268");
+    setPlayerStatus(`Mirror ${mirror.label} → ${deg}°`, 1.0);
+    playChime(587.33, 0.14, "sine", 0.09);
+  }
+
+  function updateMirrors(dt) {
+    for (const m of state.mirrors) {
+      const diff = m.targetAngle - m.currentAngle;
+      if (Math.abs(diff) > 0.002) {
+        m.currentAngle += diff * Math.min(1, dt * 10);
+      } else {
+        m.currentAngle = m.targetAngle;
+      }
+    }
+  }
+
+  function drawMirrorPanels() {
+    const mDist = Math.min(width, height) * 0.44;
+    ctx.save();
+    for (const m of state.mirrors) {
+      const mx = cx + Math.cos(m.anglePos) * mDist;
+      const my = cy + Math.sin(m.anglePos) * mDist;
+      const deg = Math.round(((m.targetAngle * 180) / Math.PI) % 360);
+
+      // Subtle brass base plate (switch housing)
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(230, 207, 160, 0.78)";
+      ctx.fill();
+      ctx.strokeStyle = "#805c14";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Rotating mirror panel (smoothly interpolated 45° steps)
+      ctx.save();
+      ctx.rotate(m.currentAngle);
+
+      // Mirror frame shadow
+      ctx.fillStyle = "rgba(43, 29, 14, 0.25)";
+      ctx.fillRect(-20, -4, 40, 10);
+
+      // Brass panel backing
+      ctx.fillStyle = "#c5942d";
+      ctx.strokeStyle = "#2b1d0e";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-22, -6, 44, 12);
+      ctx.strokeRect(-22, -6, 44, 12);
+
+      // Reflective silver-sapphire mirror glass strip
+      const gGrad = ctx.createLinearGradient(-18, -3, 18, 3);
+      gGrad.addColorStop(0, "#d7eeff");
+      gGrad.addColorStop(0.5, "#6aa5db");
+      gGrad.addColorStop(1, "#eaf6ff");
+      ctx.fillStyle = gGrad;
+      ctx.fillRect(-19, -3, 38, 6);
+
+      // Corner rivets
+      ctx.fillStyle = "#f0c954";
+      ctx.beginPath();
+      ctx.arc(-19, 0, 2, 0, Math.PI * 2);
+      ctx.arc(19, 0, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Label & angle caption
+      ctx.fillStyle = "#2b1d0e";
+      ctx.font = 'bold 10px "Palatino Linotype", Georgia, serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`${m.label} [${m.key}] · ${deg}°`, 0, 32);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   function drawRelayStations() {
     const rDist = radius * 1.12;
 
@@ -1420,6 +1532,7 @@
 
       aetherFill.style.width = `${Math.round(state.aether * 100)}%`;
       updateRelays();
+      updateMirrors(dt);
       updatePlayer(dt);
     } else {
       // Gentle ambient sweep on title / gameover
@@ -1460,6 +1573,7 @@
     ctx.drawImage(parchmentCanvas, 0, 0, width, height);
 
     drawBackgroundGears();
+    drawMirrorPanels();
     drawClockDecor();
     drawInscribedMarks();
     drawTargetSeal();
