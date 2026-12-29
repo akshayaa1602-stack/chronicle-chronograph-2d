@@ -490,6 +490,9 @@
     titleBest.textContent = bestScore.toLocaleString();
     const vTitle = victoryOverlay.querySelector(".gameover-title");
     if (vTitle) vTitle.textContent = `Folio ${getFolioLabel(state.folio)} Complete`;
+    if (nextFolioBtn) {
+      nextFolioBtn.textContent = state.folio < 2 ? "Next Folio" : "Main Menu";
+    }
     hud.classList.add("hidden");
     hudFooter.classList.add("hidden");
     if (tutorialBanner) tutorialBanner.classList.add("hidden");
@@ -697,8 +700,12 @@
   if (victoryRetryBtn) victoryRetryBtn.addEventListener("click", startGame);
   if (nextFolioBtn) {
     nextFolioBtn.addEventListener("click", () => {
-      selectedFolio = Math.min(4, state.folio + 1);
-      startGame();
+      if (state.folio < 2) {
+        selectedFolio = 2;
+        startGame();
+      } else {
+        returnToMenu();
+      }
     });
   }
 
