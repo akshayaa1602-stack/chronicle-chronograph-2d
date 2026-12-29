@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>G0655: Chronical Chronography</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="manuscript-frame">
+    <canvas id="gameCanvas" aria-label="G0655: Chronical Chronography Game Canvas"></canvas>
+
+    <!-- Corner ornamental accents -->
+    <div class="corner-flourish top-left" aria-hidden="true"></div>
+    <div class="corner-flourish top-right" aria-hidden="true"></div>
+    <div class="corner-flourish bottom-left" aria-hidden="true"></div>
+    <div class="corner-flourish bottom-right" aria-hidden="true"></div>
+
+    <!-- Top minimal manuscript HUD (visible during gameplay) -->
+    <header id="hud" class="hidden" aria-live="polite">
+      <div class="hud-banner">
+        <span class="hud-label">FOLIO</span>
+        <span id="hud-folio" class="hud-value">I</span>
+      </div>
+      <div class="hud-banner hud-center">
+        <span class="hud-label">CHRONICLE</span>
+        <span id="hud-score" class="hud-value">0</span>
+      </div>
+      <div class="hud-banner">
+        <span class="hud-label">STREAK</span>
+        <span id="hud-streak" class="hud-value">×1</span>
+      </div>
+      <div class="hud-banner">
+        <span class="hud-label">SEALS</span>
+        <span id="hud-lives" class="hud-value">✦ ✦ ✦</span>
+      </div>
+    </header>
+
+    <!-- Bottom controls hint / Hourglass trigger -->
+    <footer id="hud-footer" class="hidden">
+      <div class="aether-bar-wrap" title="Hold SHIFT or click to slow the hand">
+        <span class="hud-label">SANDS</span>
+        <div class="aether-track">
+          <div id="aether-fill"></div>
+        </div>
+      </div>
+      <button id="sound-toggle" class="icon-btn" type="button" title="Toggle Chimes">♫</button>
+    </footer>
+
+    <!-- Start / Title Overlay -->
+    <section id="title-overlay" class="overlay">
+      <div class="title-card">
+        <div class="illuminated-badge">G0655</div>
+        <h1 class="game-title">
+          <span class="drop-cap">C</span>hronical<br />
+          <span class="drop-cap">C</span>hronography
+        </h1>
+        <p class="subtitle">An Illuminated Horological Manuscript</p>
+        <div class="divider-ornament"><span>✦</span></div>
+        <p class="instructions">
+          Strike the chronicle with <strong>SPACE</strong> or <strong>CLICK</strong><br />
+          as the brass hand crosses the gilded seal.<br />
+          Hold <strong>SHIFT</strong> to slow the sands of time.
+        </p>
+        <button id="start-btn" class="wax-btn" type="button">Begin Chronicle</button>
+        <p class="best-score-line">Best Record: <span id="title-best">0</span></p>
+      </div>
+    </section>
+
+    <!-- Game Over Overlay -->
+    <section id="gameover-overlay" class="overlay hidden">
+      <div class="title-card">
+        <div class="illuminated-badge">FINIS</div>
+        <h2 class="game-title gameover-title">The Seal Is Broken</h2>
+        <div class="divider-ornament"><span>✦</span></div>
+        <div class="summary-grid">
+          <div class="summary-item">
+            <span class="hud-label">CHRONICLE</span>
+            <span id="final-score" class="hud-value">0</span>
+          </div>
+          <div class="summary-item">
+            <span class="hud-label">FOLIO</span>
+            <span id="final-folio" class="hud-value">I</span>
+          </div>
+          <div class="summary-item">
+            <span class="hud-label">BEST</span>
+            <span id="final-best" class="hud-value">0</span>
+          </div>
+        </div>
+        <button id="restart-btn" class="wax-btn" type="button">Inscribe Anew</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,772 @@
+/* G0655: Chronical Chronography — 2D HTML5 Canvas Engine (Zero External Libraries) */
+
+(() => {
+  "use strict";
+
+  const ROMAN = [
+    "XII", "I", "II", "III", "IV", "V",
+    "VI", "VII", "VIII", "IX", "X", "XI"
+  ];
+  const FOLIO_ROMAN = [
+    "I", "II", "III", "IV", "V", "VI", "VII", "VIII",
+    "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI"
+  ];
+
+  // DOM Elements
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const hud = document.getElementById("hud");
+  const hudFooter = document.getElementById("hud-footer");
+  const hudFolio = document.getElementById("hud-folio");
+  const hudScore = document.getElementById("hud-score");
+  const hudStreak = document.getElementById("hud-streak");
+  const hudLives = document.getElementById("hud-lives");
+  const aetherFill = document.getElementById("aether-fill");
+  const soundToggle = document.getElementById("sound-toggle");
+
+  const titleOverlay = document.getElementById("title-overlay");
+  const gameoverOverlay = document.getElementById("gameover-overlay");
+  const titleBest = document.getElementById("title-best");
+  const finalScore = document.getElementById("final-score");
+  const finalFolio = document.getElementById("final-folio");
+  const finalBest = document.getElementById("final-best");
+  const startBtn = document.getElementById("start-btn");
+  const restartBtn = document.getElementById("restart-btn");
+
+  // Audio (Web Audio API procedural clockwork sounds)
+  let audioCtx = null;
+  let soundEnabled = true;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playChime(freq, duration = 0.28, type = "triangle", gainVal = 0.14) {
+    if (!soundEnabled || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  function playTick() {
+    if (!soundEnabled || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(860, now);
+    osc.frequency.exponentialRampToValueAtTime(220, now + 0.03);
+    gain.gain.setValueAtTime(0.03, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.04);
+  }
+
+  function playSuccess(perfect, streak) {
+    const base = perfect ? 587.33 : 440;
+    const boost = Math.min(streak * 18, 220);
+    playChime(base + boost, perfect ? 0.42 : 0.26, "triangle", 0.15);
+    if (perfect) {
+      playChime((base + boost) * 1.5, 0.5, "sine", 0.09);
+    }
+  }
+
+  function playMiss() {
+    playChime(145, 0.32, "sawtooth", 0.1);
+    playChime(108, 0.4, "triangle", 0.08);
+  }
+
+  // Offscreen parchment texture cache
+  const parchmentCanvas = document.createElement("canvas");
+  const pCtx = parchmentCanvas.getContext("2d");
+
+  function buildParchmentTexture(w, h) {
+    parchmentCanvas.width = Math.max(1, w);
+    parchmentCanvas.height = Math.max(1, h);
+
+    // Base warm parchment gradient
+    const grad = pCtx.createRadialGradient(
+      w * 0.5, h * 0.48, Math.min(w, h) * 0.12,
+      w * 0.5, h * 0.5, Math.max(w, h) * 0.72
+    );
+    grad.addColorStop(0, "#f7ebd0");
+    grad.addColorStop(0.55, "#ead4a4");
+    grad.addColorStop(0.88, "#d4b479");
+    grad.addColorStop(1, "#ad8648");
+    pCtx.fillStyle = grad;
+    pCtx.fillRect(0, 0, w, h);
+
+    // Subtle aged speckles & fibers
+    const speckleCount = Math.min(900, Math.floor((w * h) / 1400));
+    for (let i = 0; i < speckleCount; i++) {
+      const x = Math.random() * w;
+      const y = Math.random() * h;
+      const r = Math.random() * 1.8 + 0.4;
+      const alpha = Math.random() * 0.08;
+      pCtx.fillStyle = Math.random() > 0.4
+        ? `rgba(110, 74, 30, ${alpha})`
+        : `rgba(255, 245, 215, ${alpha * 1.2})`;
+      pCtx.beginPath();
+      pCtx.arc(x, y, r, 0, Math.PI * 2);
+      pCtx.fill();
+    }
+
+    // Faint manuscript ruled lines in the margins
+    pCtx.strokeStyle = "rgba(130, 92, 42, 0.09)";
+    pCtx.lineWidth = 1;
+    const step = 34;
+    for (let y = 50; y < h - 50; y += step) {
+      pCtx.beginPath();
+      pCtx.moveTo(42, y);
+      pCtx.lineTo(w - 42, y);
+      pCtx.stroke();
+    }
+  }
+
+  // Viewport & sizing
+  let width = 0;
+  let height = 0;
+  let cx = 0;
+  let cy = 0;
+  let radius = 160;
+  let dpr = 1;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    cx = width / 2;
+    cy = height / 2 + 4;
+    radius = Math.max(96, Math.min(width, height) * 0.34);
+
+    buildParchmentTexture(width, height);
+  }
+
+  window.addEventListener("resize", resize);
+  resize();
+
+  // Game State
+  let bestScore = Number(localStorage.getItem("g0655_best_score") || 0);
+  titleBest.textContent = bestScore.toLocaleString();
+
+  const state = {
+    mode: "title", // "title" | "playing" | "gameover"
+    score: 0,
+    folio: 1,
+    sealsInFolio: 0,
+    sealsPerFolio: 6,
+    lives: 3,
+    maxLives: 3,
+    streak: 0,
+    angle: -Math.PI / 2,
+    dir: 1,
+    baseSpeed: 1.45, // rad/sec
+    aether: 1, // 0..1 sands of time slow gauge
+    slowing: false,
+    targetAngle: 0,
+    targetArc: 0.34, // radians half-width of tolerance
+    targetType: "gold", // "gold" | "crimson" | "sapphire"
+    lastTickIndex: -1,
+    flashAlpha: 0,
+    flashColor: "#f0c954",
+    shakeTime: 0,
+    shakeMag: 0,
+    idleTime: 0,
+    particles: [],
+    floatingTexts: [],
+    inscribedMarks: []
+  };
+
+  function getFolioLabel(num) {
+    return FOLIO_ROMAN[num - 1] || String(num);
+  }
+
+  function normalizeAngle(a) {
+    const twoPi = Math.PI * 2;
+    return ((a % twoPi) + twoPi) % twoPi;
+  }
+
+  function angleDiff(a, b) {
+    let d = normalizeAngle(a - b);
+    if (d > Math.PI) d -= Math.PI * 2;
+    return Math.abs(d);
+  }
+
+  function spawnTarget(avoidAngle) {
+    const minOffset = Math.PI * 0.45;
+    const maxOffset = Math.PI * 1.35;
+    const offset = minOffset + Math.random() * (maxOffset - minOffset);
+    state.targetAngle = normalizeAngle(avoidAngle + state.dir * offset);
+
+    // Narrow tolerance slightly as Folio increases
+    state.targetArc = Math.max(0.16, 0.34 - (state.folio - 1) * 0.02);
+
+    const roll = Math.random();
+    if (state.folio >= 2 && roll < 0.28) {
+      state.targetType = "sapphire"; // refills extra sands
+    } else if (state.folio >= 3 && roll < 0.52) {
+      state.targetType = "crimson"; // reverses direction on hit
+    } else {
+      state.targetType = "gold";
+    }
+  }
+
+  function addParticles(x, y, color, count = 18) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 45 + Math.random() * 145;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        life: 1,
+        decay: 1.2 + Math.random() * 1.1,
+        size: 2 + Math.random() * 3.5,
+        color
+      });
+    }
+  }
+
+  function addFloatingText(text, x, y, color) {
+    state.floatingTexts.push({
+      text,
+      x,
+      y,
+      vy: -42,
+      life: 1,
+      color
+    });
+  }
+
+  function updateHUD() {
+    hudFolio.textContent = getFolioLabel(state.folio);
+    hudScore.textContent = state.score.toLocaleString();
+    hudStreak.textContent = `×${Math.max(1, 1 + Math.floor(state.streak / 3))}`;
+    let sealsText = "";
+    for (let i = 0; i < state.maxLives; i++) {
+      sealsText += i < state.lives ? "✦ " : "✧ ";
+    }
+    hudLives.textContent = sealsText.trim();
+    aetherFill.style.width = `${Math.round(state.aether * 100)}%`;
+  }
+
+  function startGame() {
+    ensureAudio();
+    state.mode = "playing";
+    state.score = 0;
+    state.folio = 1;
+    state.sealsInFolio = 0;
+    state.lives = state.maxLives;
+    state.streak = 0;
+    state.angle = -Math.PI / 2;
+    state.dir = 1;
+    state.baseSpeed = 1.45;
+    state.aether = 1;
+    state.slowing = false;
+    state.particles = [];
+    state.floatingTexts = [];
+    state.inscribedMarks = [];
+    state.flashAlpha = 0;
+    state.shakeTime = 0;
+
+    spawnTarget(state.angle);
+    updateHUD();
+
+    titleOverlay.classList.add("hidden");
+    gameoverOverlay.classList.add("hidden");
+    hud.classList.remove("hidden");
+    hudFooter.classList.remove("hidden");
+    playChime(523.25, 0.35, "triangle", 0.14);
+  }
+
+  function endGame() {
+    state.mode = "gameover";
+    state.slowing = false;
+
+    if (state.score > bestScore) {
+      bestScore = state.score;
+      localStorage.setItem("g0655_best_score", String(bestScore));
+    }
+
+    finalScore.textContent = state.score.toLocaleString();
+    finalFolio.textContent = getFolioLabel(state.folio);
+    finalBest.textContent = bestScore.toLocaleString();
+    titleBest.textContent = bestScore.toLocaleString();
+
+    hud.classList.add("hidden");
+    hudFooter.classList.add("hidden");
+    gameoverOverlay.classList.remove("hidden");
+  }
+
+  function attemptStrike() {
+    if (state.mode !== "playing") return;
+    ensureAudio();
+
+    const diff = angleDiff(state.angle, state.targetAngle);
+    const tx = cx + Math.cos(state.targetAngle) * (radius * 0.84);
+    const ty = cy + Math.sin(state.targetAngle) * (radius * 0.84);
+
+    if (diff <= state.targetArc) {
+      const perfect = diff <= state.targetArc * 0.4;
+      state.streak += 1;
+      const mult = 1 + Math.floor(state.streak / 3);
+      const pts = (perfect ? 150 : 100) * mult;
+      state.score += pts;
+
+      // Record inscribed golden mark on the dial
+      state.inscribedMarks.push({
+        angle: state.targetAngle,
+        life: 1,
+        color: state.targetType === "sapphire" ? "#2e6ca4" : "#c5942d"
+      });
+      if (state.inscribedMarks.length > 12) state.inscribedMarks.shift();
+
+      if (state.targetType === "sapphire") {
+        state.aether = Math.min(1, state.aether + 0.42);
+        addFloatingText(`SANDS +${pts}`, tx, ty - 14, "#1e4268");
+      } else if (state.targetType === "crimson") {
+        state.dir *= -1;
+        addFloatingText(`REVERSE +${pts}`, tx, ty - 14, "#8a231c");
+      } else {
+        state.aether = Math.min(1, state.aether + 0.14);
+        addFloatingText(perfect ? `GILDED +${pts}` : `+${pts}`, tx, ty - 14, perfect ? "#805c14" : "#4e3620");
+      }
+
+      addParticles(tx, ty, perfect ? "#f0c954" : "#c5942d", perfect ? 26 : 16);
+      state.flashAlpha = perfect ? 0.28 : 0.14;
+      state.flashColor = perfect ? "#f0c954" : "#ffffff";
+      playSuccess(perfect, state.streak);
+
+      // Folio progression
+      state.sealsInFolio += 1;
+      if (state.sealsInFolio >= state.sealsPerFolio) {
+        state.sealsInFolio = 0;
+        state.folio += 1;
+        state.baseSpeed = Math.min(3.6, state.baseSpeed + 0.26);
+        addFloatingText(`FOLIO ${getFolioLabel(state.folio)}`, cx, cy - radius * 0.28, "#8a231c");
+        playChime(659.25, 0.55, "sine", 0.16);
+      }
+
+      spawnTarget(state.angle);
+    } else {
+      // Missed strike
+      state.streak = 0;
+      state.lives -= 1;
+      state.shakeTime = 0.24;
+      state.shakeMag = 7;
+      state.flashAlpha = 0.26;
+      state.flashColor = "#8a231c";
+      addParticles(
+        cx + Math.cos(state.angle) * (radius * 0.84),
+        cy + Math.sin(state.angle) * (radius * 0.84),
+        "#8a231c",
+        14
+      );
+      addFloatingText("SEAL CRACKED", cx, cy - radius * 0.18, "#8a231c");
+      playMiss();
+
+      if (state.lives <= 0) {
+        updateHUD();
+        endGame();
+        return;
+      }
+    }
+
+    updateHUD();
+  }
+
+  // Input listeners
+  startBtn.addEventListener("click", startGame);
+  restartBtn.addEventListener("click", startGame);
+
+  soundToggle.addEventListener("click", (e) => {
+    e.stopPropagation();
+    soundEnabled = !soundEnabled;
+    soundToggle.classList.toggle("muted", !soundEnabled);
+  });
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.button === 2) return;
+    attemptStrike();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space" || e.code === "Enter") {
+      if (state.mode === "playing") {
+        e.preventDefault();
+        if (!e.repeat) attemptStrike();
+      } else if (state.mode === "title" && e.code === "Space") {
+        e.preventDefault();
+        startGame();
+      } else if (state.mode === "gameover" && e.code === "Space") {
+        e.preventDefault();
+        startGame();
+      }
+    } else if (e.key === "Shift") {
+      state.slowing = true;
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    if (e.key === "Shift") {
+      state.slowing = false;
+    }
+  });
+
+  // Drawing Helpers
+  function drawClockDecor() {
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Subtle astrolabe outer rays
+    ctx.strokeStyle = "rgba(128, 92, 20, 0.2)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (radius * 1.04), Math.sin(a) * (radius * 1.04));
+      ctx.lineTo(Math.cos(a) * (radius * 1.16), Math.sin(a) * (radius * 1.16));
+      ctx.stroke();
+    }
+
+    // Outer gilt shadow ring
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 1.05, 0, Math.PI * 2);
+    ctx.strokeStyle = "#805c14";
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // Main antique clock face disc
+    const faceGrad = ctx.createRadialGradient(0, -radius * 0.15, radius * 0.08, 0, 0, radius * 1.02);
+    faceGrad.addColorStop(0, "#fcf3dc");
+    faceGrad.addColorStop(0.68, "#eed8a6");
+    faceGrad.addColorStop(1, "#cfa966");
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 1.02, 0, Math.PI * 2);
+    ctx.fillStyle = faceGrad;
+    ctx.fill();
+
+    // Double golden bezel
+    ctx.strokeStyle = "#c5942d";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.96, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(43, 29, 14, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Inner track ring where the seal sits
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.84, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(128, 92, 20, 0.32)";
+    ctx.lineWidth = 16;
+    ctx.stroke();
+
+    // Minute / tick marks
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2;
+      const isHour = i % 5 === 0;
+      const r1 = radius * (isHour ? 0.90 : 0.93);
+      const r2 = radius * 0.96;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+      ctx.strokeStyle = isHour ? "#2b1d0e" : "rgba(43, 29, 14, 0.45)";
+      ctx.lineWidth = isHour ? 2.5 : 1;
+      ctx.stroke();
+    }
+
+    // Roman numerals
+    ctx.fillStyle = "#2b1d0e";
+    ctx.font = `bold ${Math.max(12, Math.round(radius * 0.105))}px "Palatino Linotype", Georgia, serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i < 12; i++) {
+      const a = -Math.PI / 2 + (i / 12) * Math.PI * 2;
+      const rx = Math.cos(a) * (radius * 0.67);
+      const ry = Math.sin(a) * (radius * 0.67);
+      ctx.fillText(ROMAN[i], rx, ry);
+    }
+
+    // Inner ornate compass star
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.5, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(197, 148, 45, 0.65)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.rotate(state.idleTime * 0.08);
+    for (let i = 0; i < 8; i++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.beginPath();
+      ctx.moveTo(0, -radius * 0.46);
+      ctx.lineTo(radius * 0.06, -radius * 0.1);
+      ctx.lineTo(0, -radius * 0.16);
+      ctx.lineTo(-radius * 0.06, -radius * 0.1);
+      ctx.closePath();
+      ctx.fillStyle = i % 2 === 0
+        ? "rgba(197, 148, 45, 0.42)"
+        : "rgba(138, 35, 28, 0.25)";
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  function drawTargetSeal() {
+    if (state.mode !== "playing") return;
+
+    const arcRadius = radius * 0.84;
+    const start = state.targetAngle - state.targetArc;
+    const end = state.targetAngle + state.targetArc;
+
+    let outerColor = "#c5942d";
+    let glowColor = "rgba(240, 201, 84, 0.45)";
+    let badgeColor = "#f0c954";
+    if (state.targetType === "sapphire") {
+      outerColor = "#1e4268";
+      glowColor = "rgba(76, 134, 184, 0.45)";
+      badgeColor = "#6aa5db";
+    } else if (state.targetType === "crimson") {
+      outerColor = "#8a231c";
+      glowColor = "rgba(184, 51, 42, 0.45)";
+      badgeColor = "#d95045";
+    }
+
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Glow arc
+    ctx.beginPath();
+    ctx.arc(0, 0, arcRadius, start, end);
+    ctx.strokeStyle = glowColor;
+    ctx.lineWidth = 28;
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    // Solid target arc
+    ctx.beginPath();
+    ctx.arc(0, 0, arcRadius, start, end);
+    ctx.strokeStyle = outerColor;
+    ctx.lineWidth = 14;
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    // Center gilded jewel on the target
+    const tx = Math.cos(state.targetAngle) * arcRadius;
+    const ty = Math.sin(state.targetAngle) * arcRadius;
+    const pulse = 1 + Math.sin(state.idleTime * 6.5) * 0.14;
+
+    ctx.beginPath();
+    ctx.arc(tx, ty, 7.5 * pulse, 0, Math.PI * 2);
+    ctx.fillStyle = badgeColor;
+    ctx.fill();
+    ctx.strokeStyle = "#2b1d0e";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawInscribedMarks() {
+    ctx.save();
+    ctx.translate(cx, cy);
+    for (const m of state.inscribedMarks) {
+      const mx = Math.cos(m.angle) * (radius * 0.84);
+      const my = Math.sin(m.angle) * (radius * 0.84);
+      ctx.beginPath();
+      ctx.arc(mx, my, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = m.color;
+      ctx.globalAlpha = Math.max(0.18, m.life * 0.65);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawClockHand() {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(state.angle);
+
+    // Hand shadow
+    ctx.save();
+    ctx.translate(3, 4);
+    ctx.beginPath();
+    ctx.moveTo(-radius * 0.16, 0);
+    ctx.lineTo(radius * 0.88, 0);
+    ctx.strokeStyle = "rgba(43, 29, 14, 0.25)";
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+    ctx.stroke();
+    ctx.restore();
+
+    // Main antique brass pointer
+    ctx.beginPath();
+    ctx.moveTo(-radius * 0.18, 0);
+    ctx.lineTo(radius * 0.64, -4);
+    ctx.lineTo(radius * 0.90, 0);
+    ctx.lineTo(radius * 0.64, 4);
+    ctx.closePath();
+    const handGrad = ctx.createLinearGradient(-radius * 0.15, 0, radius * 0.9, 0);
+    handGrad.addColorStop(0, "#5e3b10");
+    handGrad.addColorStop(0.5, "#c5942d");
+    handGrad.addColorStop(1, "#f0c954");
+    ctx.fillStyle = handGrad;
+    ctx.fill();
+    ctx.strokeStyle = "#2b1d0e";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Center crimson wax pivot cap
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.fillStyle = "#8a231c";
+    ctx.fill();
+    ctx.strokeStyle = "#f0c954";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, 4, 0, Math.PI * 2);
+    ctx.fillStyle = "#f0c954";
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawParticles() {
+    for (const p of state.particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawFloatingTexts() {
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const ft of state.floatingTexts) {
+      ctx.globalAlpha = Math.max(0, ft.life);
+      ctx.font = 'bold 16px "Palatino Linotype", Georgia, serif';
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.restore();
+  }
+
+  // Main Loop
+  let lastTime = performance.now();
+
+  function loop(now) {
+    const rawDt = (now - lastTime) / 1000;
+    lastTime = now;
+    const dt = Math.min(rawDt, 0.05);
+    state.idleTime += dt;
+
+    // Update
+    if (state.mode === "playing") {
+      let speedFactor = 1;
+      if (state.slowing && state.aether > 0.02) {
+        speedFactor = 0.44;
+        state.aether = Math.max(0, state.aether - dt * 0.55);
+      } else {
+        state.aether = Math.min(1, state.aether + dt * 0.09);
+      }
+
+      state.angle = normalizeAngle(state.angle + state.dir * state.baseSpeed * speedFactor * dt);
+
+      const tickIndex = Math.floor((state.angle / (Math.PI * 2)) * 12);
+      if (tickIndex !== state.lastTickIndex) {
+        state.lastTickIndex = tickIndex;
+        playTick();
+      }
+
+      aetherFill.style.width = `${Math.round(state.aether * 100)}%`;
+    } else {
+      // Gentle ambient sweep on title / gameover
+      state.angle = normalizeAngle(state.angle + dt * 0.35);
+    }
+
+    // Decay particles
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      p.life -= p.decay * dt;
+      if (p.life <= 0) state.particles.splice(i, 1);
+    }
+
+    // Decay floating texts
+    for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = state.floatingTexts[i];
+      ft.y += ft.vy * dt;
+      ft.life -= dt * 1.15;
+      if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+    }
+
+    // Decay screen flash & shake
+    if (state.flashAlpha > 0) state.flashAlpha = Math.max(0, state.flashAlpha - dt * 1.2);
+    if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
+
+    // Render
+    ctx.save();
+    if (state.shakeTime > 0) {
+      const sx = (Math.random() - 0.5) * state.shakeMag * 2;
+      const sy = (Math.random() - 0.5) * state.shakeMag * 2;
+      ctx.translate(sx, sy);
+    }
+
+    ctx.drawImage(parchmentCanvas, 0, 0, width, height);
+
+    drawClockDecor();
+    drawInscribedMarks();
+    drawTargetSeal();
+    drawClockHand();
+    drawParticles();
+    drawFloatingTexts();
+
+    if (state.flashAlpha > 0) {
+      ctx.fillStyle = state.flashColor;
+      ctx.globalAlpha = state.flashAlpha;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    ctx.restore();
+    requestAnimationFrame(loop);
+  }
+
+  requestAnimationFrame(loop);
+})();
