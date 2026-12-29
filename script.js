@@ -68,6 +68,8 @@
   // Audio (Web Audio API procedural clockwork sounds)
   let audioCtx = null;
   let soundEnabled = true;
+  let soundVolume = 0.75;
+  const volumeSlider = document.getElementById("volume-slider");
 
   function ensureAudio() {
     if (!audioCtx) {
@@ -86,7 +88,7 @@
     const gain = audioCtx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
-    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.setValueAtTime(gainVal * soundVolume, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
     gain.connect(audioCtx.destination);
@@ -102,7 +104,7 @@
     osc.type = "sine";
     osc.frequency.setValueAtTime(860, now);
     osc.frequency.exponentialRampToValueAtTime(220, now + 0.03);
-    gain.gain.setValueAtTime(0.03, now);
+    gain.gain.setValueAtTime(0.03 * soundVolume, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
     osc.connect(gain);
     gain.connect(audioCtx.destination);
@@ -661,6 +663,16 @@
       selectedFolioLabel.textContent = `Folio ${getFolioLabel(selectedFolio)} — ${FOLIO_NAMES[selectedFolio]}`;
     });
   });
+
+  if (volumeSlider) {
+    volumeSlider.addEventListener("input", () => {
+      soundVolume = Number(volumeSlider.value) / 100;
+      if (soundVolume > 0 && !soundEnabled) {
+        soundEnabled = true;
+        soundToggle.classList.remove("muted");
+      }
+    });
+  }
 
   soundToggle.addEventListener("click", (e) => {
     e.stopPropagation();

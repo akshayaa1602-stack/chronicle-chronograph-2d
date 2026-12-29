@@ -72,7 +72,10 @@
         <span id="hud-pos" class="hud-label" style="color: #2b1d0e; letter-spacing: 0.06em;">0, 0</span>
       </div>
       <button id="split-toggle" class="parchment-btn hud-split-btn" type="button" title="Toggle Split Lap-Hands (Q)">Split Hands (Q)</button>
-      <button id="sound-toggle" class="icon-btn" type="button" title="Toggle Chimes">♫</button>
+      <div class="volume-wrap" title="Master Volume">
+        <input id="volume-slider" type="range" min="0" max="100" value="75" aria-label="Volume" />
+        <button id="sound-toggle" class="icon-btn" type="button" title="Toggle Chimes">♫</button>
+      </div>
     </footer>
 
     <!-- Start / Main Menu Overlay -->
