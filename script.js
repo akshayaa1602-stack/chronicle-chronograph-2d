@@ -728,12 +728,20 @@
     const rx = cx + Math.cos(relay.angle) * rDist;
     const ry = cy + Math.sin(relay.angle) * rDist;
 
-    if (relay.state === "active") {
+    // Master beat timing window (0.0..0.30 or 0.70..1.0 around the beat peak)
+    const beatPhase = (state.idleTime * 1.4) % 1;
+    const onBeat = beatPhase <= 0.30 || beatPhase >= 0.70;
+
+    if (relay.state === "active" && onBeat) {
       relay.state = "synced";
-      state.score += 200;
-      addParticles(rx, ry, "#4c86b8", 22);
-      addFloatingText(`RELAY ${relay.label} SYNCED +200`, rx, ry - 22, "#1e4268");
-      setPlayerStatus(`Relay ${relay.label} Synced`, 1.2);
+      state.streak += 1;
+      state.score += 300;
+      state.aether = Math.min(1, state.aether + 0.25);
+      state.flashAlpha = 0.22;
+      state.flashColor = "#f0c954";
+      addParticles(rx, ry, "#f0c954", 26);
+      addFloatingText(`ON BEAT! RELAY ${relay.label} +300`, rx, ry - 24, "#1e4268");
+      setPlayerStatus(`Relay ${relay.label} On Beat!`, 1.3);
       playSuccess(true, state.streak + 2);
 
       // Check if all 4 relays are synchronized
@@ -750,8 +758,20 @@
         }, 900);
       }
       updateHUD();
+    } else if (relay.state === "active" && !onBeat) {
+      state.streak = 0;
+      state.shakeTime = 0.16;
+      state.shakeMag = 4;
+      state.flashAlpha = 0.16;
+      state.flashColor = "#8a231c";
+      addParticles(rx, ry, "#8a231c", 10);
+      addFloatingText("OFF BEAT!", rx, ry - 22, "#8a231c");
+      setPlayerStatus("Off Beat", 1.1);
+      playMiss();
+      updateHUD();
     } else if (relay.state === "waiting") {
       addFloatingText("NOT ACTIVE", rx, ry - 20, "#8a231c");
+      setPlayerStatus("Relay Waiting", 0.9);
       playTick();
     }
   }
